@@ -1,0 +1,25 @@
+<header class="topbar">
+  <div class="topbar__brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="7" r="3.2"/><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3A4.5 4.5 0 0 1 15 18.5V20"/>
+        <circle cx="17.5" cy="9" r="2.4"/><path d="M17 14.2c2.5.2 4 1.9 4 4.3V20"/>
+      </svg>
+    </span>
+    <div>
+      <h1>PeopleSense</h1>
+      <p>Analitik pengunjung berbasis kamera</p>
+    </div>
+  </div>
+
+  <div class="topbar__controls">
+    <div class="segmented" role="group" aria-label="Periode data">
+      <button type="button" class="segmented__btn" data-period="today" aria-pressed="true">Hari ini</button>
+      <button type="button" class="segmented__btn" data-period="7d" aria-pressed="false">7 hari</button>
+    </div>
+    <div class="live" id="live-status" role="status">
+      <span class="live__dot" id="live-dot"></span>
+      <span id="live-text">Menghubungkan…</span>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,21 @@
+<section class="card card--span-12">
+  <header class="card__head">
+    <div>
+      <h2>Heatmap pergerakan lantai</h2>
+      <p>Kepadatan lintasan orang di denah; arahkan kursor ke zona untuk detail</p>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <span>Sepi</span><span class="scale__bar"></span><span>Padat</span>
+    </div>
+  </header>
+  <div class="heat">
+    <div class="heat__map" id="heat-wrap">
+      <canvas id="heat-canvas" aria-label="Heatmap pergerakan di denah lantai" role="img"></canvas>
+      <div class="heat__tip" id="heat-tip" hidden></div>
+    </div>
+    <aside class="heat__side">
+      <h3 class="subhead">Kepadatan zona</h3>
+      <ol class="rank" id="zone-density"></ol>
+    </aside>
+  </div>
+</section>

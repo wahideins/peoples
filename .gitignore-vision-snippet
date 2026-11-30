@@ -1,0 +1,4 @@
+# Add to the project's .gitignore
+.env
+*.pt
+runs/

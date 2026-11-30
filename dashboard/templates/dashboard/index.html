@@ -1,0 +1,46 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}PeopleSense · Analitik Pengunjung{% endblock %}
+
+{% block body %}
+<div id="app"
+     data-url-summary="{% url 'dashboard:api_summary' %}"
+     data-url-traffic="{% url 'dashboard:api_traffic' %}"
+     data-url-demographics="{% url 'dashboard:api_demographics' %}"
+     data-url-queue="{% url 'dashboard:api_queue' %}"
+     data-url-dwell="{% url 'dashboard:api_dwell' %}"
+     data-url-heatmap="{% url 'dashboard:api_heatmap' %}">
+
+  {% include "dashboard/partials/_header.html" %}
+
+  <main class="page">
+    <p id="chart-warning" class="banner" hidden>
+      Pustaka grafik (Chart.js) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.
+    </p>
+
+    {% include "dashboard/partials/_kpi.html" %}
+
+    <div class="grid">
+      {% include "dashboard/partials/_traffic.html" %}
+      {% include "dashboard/partials/_demographics.html" %}
+      {% include "dashboard/partials/_queue.html" %}
+      {% include "dashboard/partials/_dwell.html" %}
+      {% include "dashboard/partials/_heatmap.html" %}
+    </div>
+
+    <footer class="footnote">
+      Tampilan ini memakai <strong>data simulasi</strong>. Estimasi gender dan usia bersifat perkiraan
+      agregat dan tidak dimaksudkan untuk mengidentifikasi individu. Pastikan pemasangan kamera
+      dilengkapi pemberitahuan dan kebijakan privasi yang sesuai.
+    </footer>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'dashboard/js/api.js' %}"></script>
+  <script src="{% static 'dashboard/js/charts.js' %}"></script>
+  <script src="{% static 'dashboard/js/heatmap.js' %}"></script>
+  <script src="{% static 'dashboard/js/main.js' %}"></script>
+{% endblock %}
