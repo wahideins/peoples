@@ -1,4 +1,12 @@
 # Add to the project's .gitignore
+__pycache__/
+*.pyc
+.venv/
+venv/
+staticfiles/
 .env
+.DS_Store
+data/
 *.pt
+config/
 runs/

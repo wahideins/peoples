@@ -6,7 +6,7 @@ import numpy as np
 @dataclass
 class Frame:
     image: np.ndarray
-    captured_at: float  # monotonic timestamp used for pipeline latency
+    captured_at: float
     source_fps: float = 0.0
 
 class VideoSource(ABC):

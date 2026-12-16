@@ -1,11 +1,6 @@
 """Environment-driven configuration for PeopleSense Milestone 1."""
 from dataclasses import dataclass
 import os
-from pathlib import Path
-
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 def _env_bool(name: str, default: bool) -> bool:
     value = os.getenv(name)
@@ -29,5 +24,7 @@ class Config:
     stream_fps_limit: float = float(os.getenv("PS_FPS_LIMIT", "0"))  # 0 = no cap
     log_level: str = os.getenv("PS_LOG_LEVEL", "INFO")
 
-TRACKER_CONFIG = os.getenv("PS_TRACKER", "bytetrack.yaml")
+TRACKER_CONFIG = os.getenv("PS_TRACKER", "vision/tracking/bytetrack_peoplesense.yaml")
+TRACK_CONFIDENCE = float(os.getenv("PS_TRACK_CONF", "0.10"))
+TRACK_BUFFER = 60  # must match track_buffer in bytetrack_peoplesense.yaml
 TRAIL_LENGTH = int(os.getenv("PS_TRAIL_LENGTH", "20"))

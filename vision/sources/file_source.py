@@ -29,7 +29,7 @@ class FileSource(VideoSource):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 continue
             with self._lock:
-                self._latest = Frame(image, time.perf_counter(), fps)
+                self._latest = Frame(image, time.time(), fps)
             self._stop.wait(delay)
         cap.release()
 

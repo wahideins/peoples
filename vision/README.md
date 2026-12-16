@@ -14,9 +14,6 @@ person-only YOLO detections, preview bounding boxes, FPS and inference latency.
 5. Start:
    `python -m vision.runner`
 
-The pipeline loads `.env` from the project root. Variables already set in the
-process environment take precedence.
-
 The YOLO model file is downloaded by Ultralytics on first run if not already present.
 Default is `yolo11n.pt` (smallest nano model); change `PS_MODEL` as needed.
 
@@ -84,14 +81,21 @@ Runner uses Ultralytics persistent `model.track()` with `bytetrack.yaml`. Each t
 - This milestone does not yet calculate in/out counting, occupancy, dwell, or multi-camera matching.
 
 
-## FPS Pipeline Diagnostics Update
+## Milestone 2.1 — Tracking Stabilization
 
-Runner overlay now reports separate rolling-window metrics:
-- `RTSP ingest FPS`: capture reader's measured incoming rate (source rolling interval)
-- `Inference FPS`: processed frames per second (rolling 2 s)
-- `YOLO + Tracker ms`: duration of tracker/detector update per frame
-- `Capture -> inference ms`: age from capture timestamp to inference completion
-- `Tracked persons now`: active person tracks in current result
-- `IDs generated (diagnostic)`: unique IDs observed during the process; not visitor count
+This milestone adds a PeopleSense ByteTrack profile and clearer live diagnostics.
+The tracker receives detections at `PS_TRACK_CONF` (default `0.10`) so ByteTrack can
+use weaker detections for matching; this is separate from the detector-only confidence
+setting. Start with the supplied tracker profile and tune only after testing the same
+recorded CCTV clip.
 
-File-source and RTSP capture timestamps use monotonic time to avoid wall-clock jumps. The source still uses a latest-frame slot, so frames can be dropped when inference cannot keep up, favoring freshness over latency accumulation.
+| Variable | Default | Description |
+|---|---:|---|
+| `PS_TRACKER` | `vision/tracking/bytetrack_peoplesense.yaml` | Tracker settings file |
+| `PS_TRACK_CONF` | `0.10` | Minimum confidence passed into tracking |
+| `track_buffer` in tracker YAML | `60` | Number of frames ByteTrack keeps a lost track available for matching |
+
+The preview distinguishes people tracked now, detections in the current frame, new IDs
+created in the current frame, recently lost IDs (an estimate), and IDs created during
+the session. Session IDs are diagnostics, **not visitor counts**. Tracking stability must
+be checked with the actual camera/video; this package has not been live-benchmarked.
