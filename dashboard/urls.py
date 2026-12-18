@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import live_views, views
 
 app_name = "dashboard"
 
@@ -13,4 +13,8 @@ urlpatterns = [
     path("api/queue/", views.api_queue, name="api_queue"),
     path("api/dwell/", views.api_dwell, name="api_dwell"),
     path("api/heatmap/", views.api_heatmap, name="api_heatmap"),
+    # Video langsung + hasil deteksi
+    path("api/live/config/", live_views.live_config, name="api_live_config"),
+    path("api/live/", live_views.live_frame, name="api_live"),
+    path("hls/<path:path>", live_views.hls_file, name="hls_file"),
 ]

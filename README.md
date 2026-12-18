@@ -11,6 +11,7 @@ Dashboard Django (tahap front-end saja) untuk analitik berbasis kamera. Data saa
 | Panjang antrean & waktu tunggu | Kartu per lajur + riwayat 30 menit | `/api/queue/` |
 | Dwell time per zona | Grafik + tabel (rata-rata, median, P90) | `/api/dwell/` |
 | Heatmap pergerakan lantai | Canvas di atas denah zona | `/api/heatmap/` |
+| Video langsung + hasil deteksi | Panel paling atas: kotak, ID, jejak, zona, garis hitung, tabel dan feed kejadian | `/api/live/config/`, `/api/live/`, `/hls/` |
 
 Pemilih periode "Hari ini / 7 hari" mengirim `?period=today|7d`. KPI, antrean, dan heatmap diperbarui tiap 5 detik; grafik lain tiap 30 detik.
 
@@ -22,7 +23,7 @@ pip install -r requirements.txt
 python manage.py runserver
 ```
 
-Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet.
+Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet. Panel video langsung langsung berjalan dalam mode demo tanpa kamera.
 
 ## Struktur
 
@@ -32,14 +33,93 @@ peoplesense/
 ├── config/                      # settings, urls, wsgi
 └── dashboard/
     ├── urls.py  views.py        # halaman + endpoint JSON
-    ├── services/mock_data.py    # data simulasi (ganti dengan data nyata nanti)
+    ├── live_views.py            # konfigurasi kamera, deteksi live, penyaji berkas HLS
+    ├── services/
+    │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
+    │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
+    │   └── detections.py        # titik sambung ke pipeline deteksi nyata
     ├── templates/dashboard/
     │   ├── base.html  index.html
-    │   └── partials/            # _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
+    │   └── partials/            # _live, _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
     └── static/dashboard/
-        ├── css/dashboard.css
-        └── js/                  # api.js, charts.js, heatmap.js, main.js
+        ├── css/                 # dashboard.css, live.css
+        └── js/
+            ├── api.js  charts.js  heatmap.js  main.js
+            └── live/            # buffer, player, scene, overlay, panel, controller
+hls/                             # keluaran ffmpeg/MediaMTX, disajikan di /hls/
 ```
+
+## Video langsung & hasil deteksi
+
+Panel ini punya tiga mode sumber video, diatur di `settings.CAMERAS`:
+
+| Mode | Isi | Keterangan |
+|---|---|---|
+| `demo` | adegan simulasi di kanvas + deteksi simulasi | langsung jalan tanpa kamera; lengkap dengan kotak, ID, jejak, hitungan masuk/keluar |
+| `hls` | alamat `.m3u8` | disarankan untuk kamera sungguhan; pemutar hls.js dimuat otomatis dari CDN hanya di mode ini (Safari memutar HLS secara native) |
+| `mjpeg` | alamat stream MJPEG | latensi rendah, tetapi boros bandwidth |
+
+Browser **tidak bisa memutar RTSP**, jadi RTSP kamera harus dikonversi dulu ke HLS (atau MJPEG). Contoh dengan ffmpeg (satu baris, PowerShell/bash), kamera H.264:
+
+```
+ffmpeg -rtsp_transport tcp -i "rtsp://USER:PASS@192.168.1.10:554/stream1" -c:v copy -an -f hls -hls_time 1 -hls_list_size 6 -hls_flags delete_segments+program_date_time hls/cam1/index.m3u8
+```
+
+Buat folder `hls/cam1` dulu. Jika kamera H.265, ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Untuk `copy`, atur GOP kamera sekitar 1 detik agar segmen pendek. Alternatif yang lebih praktis: MediaMTX atau go2rtc. Lalu jalankan (PowerShell):
+
+```powershell
+$env:PS_STREAM_MODE="hls"; $env:PS_STREAM_URL="/hls/cam1/index.m3u8"; python manage.py runserver
+```
+
+Kata sandi RTSP tetap di server (perintah ffmpeg/gateway); browser hanya menerima alamat HLS/MJPEG. Lebih dari satu kamera: tambahkan entri di `CAMERAS`, pemilih kamera muncul otomatis.
+
+### Sinkronisasi overlay dengan video
+
+HLS tertunda beberapa detik, sedangkan hasil deteksi tiba lebih cepat. Front-end menyimpan frame deteksi dan menggambar overlay untuk waktu `sekarang - tunda`, dengan interpolasi di antara frame. Pada mode `hls`/`mjpeg` ada slider **Tunda overlay**; geser sampai kotak menempel pada orang di video (tombol **Auto** mengisi dari latensi hls.js). Nilainya diingat per kamera. Kejadian masuk/keluar di feed juga ditahan sampai waktunya, jadi tampil bersamaan dengan video.
+Cara paling presisi: beri `ts` deteksi = waktu tangkap frame (jam server tersinkron NTP) dan cocokkan dengan `EXT-X-PROGRAM-DATE-TIME` HLS (sudah diaktifkan oleh `program_date_time` di perintah di atas).
+
+### Status kamera nyata
+
+Selama backend deteksi belum terhubung, kamera `hls`/`mjpeg` hanya menampilkan video dan pesan "Backend deteksi belum terhubung". Kotak palsu sengaja **tidak** digambar di atas video asli. Sambungkan di `services/detections.py::get_frame()`; zona dan garis hitung kamera itu dikembalikan oleh `get_config()` (hasil kalibrasi).
+
+### Kontrak data live
+
+`GET /api/live/config/?camera=<id>` (sekali saat memuat):
+
+```json
+{
+  "cameras": [{"id": "cam1", "name": "Pintu Utama", "mode": "hls"}],
+  "camera":  {"id": "cam1", "name": "Pintu Utama", "mode": "hls", "url": "/hls/cam1/index.m3u8"},
+  "frame": {"w": 1280, "h": 720},
+  "poll_ms": 250,
+  "floor": [[x, y], [x, y], [x, y], [x, y]],
+  "zones": [{"id": "retail", "name": "Area Retail", "polygon": [[x, y], ...]}],
+  "line": {"p1": [x, y], "p2": [x, y], "label": "Garis hitung pintu", "in_direction": "up"}
+}
+```
+
+`GET /api/live/?camera=<id>&since=<epoch>` (polling tiap `poll_ms`):
+
+```json
+{
+  "ts": 1797563363.613,
+  "source": "demo",
+  "simulated": true,
+  "fps": 25, "inference_ms": 37,
+  "message": null,
+  "detections": [{
+    "id": 659, "bbox": [0.6047, 0.5659, 0.0623, 0.2771], "conf": 0.9,
+    "gender": "pria", "age": "25–34", "zone": "checkout", "zone_name": "Kasir",
+    "dwell_s": 10.0, "state": "moving"
+  }],
+  "events": [{"key": "360000055:in", "t": 1797563360.2, "type": "in", "id": 55, "gender": "pria", "age": "25–34"}]
+}
+```
+
+- Semua koordinat dinormalisasi 0–1 terhadap frame; `bbox` = `[x, y, lebar, tinggi]` dari sudut kiri-atas. `floor` hanya dipakai adegan demo; untuk kamera nyata boleh `null`.
+- `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`. `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
+- `ts` dan `t` dalam epoch detik pada jam yang sama. `events` berisi kejadian dengan `since < t <= ts`; `key` harus unik agar tidak terhitung dua kali.
+- Polling 4 kali per detik cukup untuk satu atau dua kamera. Untuk skala lebih besar, ganti ke WebSocket/SSE; cukup ubah `poll()` di `js/live/controller.js`.
 
 ## Menyambung ke backend nyata
 
