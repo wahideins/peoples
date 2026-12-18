@@ -16,7 +16,7 @@
   const BASE_DELAY = 0.6;   // detik: ruang untuk interpolasi antar polling
   const TRAIL_SPAN = 3;     // detik
   const UI_EVERY_MS = 500;
-  const MODE_LABEL = { demo: 'Video simulasi', hls: 'Stream HLS', mjpeg: 'Stream MJPEG' };
+  const MODE_LABEL = { demo: 'Video simulasi', rtsp: 'Kamera RTSP (via HLS)', hls: 'Stream HLS', mjpeg: 'Stream MJPEG' };
 
   const store = {
     get(key, fallback) {
@@ -27,9 +27,9 @@
   };
 
   const flags = Object.assign({ boxes: true, labels: true, trails: true, zones: true, line: true }, store.get('ps.live.flags', {}));
-  const notes = { player: null, detect: null, poll: null };
+  const notes = { stream: null, player: null, detect: null, poll: null };
 
-  let cfg = null, cam = null, pollToken = 0, lastEventTs = null, fails = 0;
+  let cfg = null, cam = null, pollToken = 0, lastEventTs = null, fails = 0, playerStatus = 'connecting';
   let delay = 0, lastUi = 0;
   let size = { w: 0, h: 0, dpr: 1 };
   let view = { x: 0, y: 0, w: 0, h: 0 };
@@ -42,17 +42,22 @@
 
   function renderNotice() {
     const box = $('lv-notice');
-    const msg = notes.player || notes.poll || notes.detect;
+    const msg = notes.stream || notes.player || notes.poll || notes.detect;
     box.hidden = !msg;
     if (!msg) return;
     box.textContent = msg;
-    box.dataset.tone = notes.player && cam && notes.playerTone === 'error' ? 'error' : 'warn';
+    box.dataset.tone = notes.stream || (notes.player && notes.playerTone === 'error') ? 'error' : 'warn';
+  }
+
+  function badgeForPlayer() {
+    if (playerStatus === 'live') setBadge(cam.mode === 'demo' ? 'demo' : 'live', cam.mode === 'demo' ? 'DEMO' : 'LIVE');
+    else if (playerStatus === 'connecting') setBadge('connecting', 'Menghubungkan');
+    else setBadge('error', 'Offline');
   }
 
   function onPlayerStatus(status, message) {
-    if (status === 'live') setBadge(cam.mode === 'demo' ? 'demo' : 'live', cam.mode === 'demo' ? 'DEMO' : 'LIVE');
-    else if (status === 'connecting') setBadge('connecting', 'Menghubungkan');
-    else setBadge('error', 'Offline');
+    playerStatus = status;
+    if (!notes.stream) badgeForPlayer(); // galat relay di server lebih menentukan daripada status pemutar
     notes.player = status === 'live' ? null : message || null;
     notes.playerTone = status === 'error' ? 'error' : 'warn';
     renderNotice();
@@ -91,6 +96,12 @@
       fails = 0;
       notes.poll = null;
       notes.detect = frame.message || null;
+
+      // Status relay RTSP -> HLS di server (hanya ada untuk kamera bermode rtsp).
+      const hadStreamError = !!notes.stream;
+      notes.stream = frame.stream && frame.stream.state === 'error' ? frame.stream.error : null;
+      if (notes.stream && !hadStreamError) setBadge('error', 'Offline');
+      else if (!notes.stream && hadStreamError) badgeForPlayer();
     } catch (err) {
       fails++;
       if (fails >= 3) notes.poll = 'Koneksi ke server deteksi terputus. Mencoba lagi…';
@@ -155,7 +166,8 @@
     L.panel.reset();
     lastEventTs = null;
     fails = 0;
-    Object.assign(notes, { player: null, detect: null, poll: null });
+    Object.assign(notes, { stream: null, player: null, detect: null, poll: null });
+    playerStatus = 'connecting';
     setBadge('connecting', 'Menghubungkan');
 
     let conf;
@@ -195,7 +207,7 @@
     $('lv-delay').value = delay;
     showDelay();
     $('lv-sync').hidden = cam.mode === 'demo';
-    $('lv-delay-auto').hidden = cam.mode !== 'hls';
+    $('lv-delay-auto').hidden = (cam.playback || cam.mode) !== 'hls';
 
     L.player.start(cam, els, onPlayerStatus);
     poll(token);

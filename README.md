@@ -38,8 +38,12 @@ Semua pengaturan per-lingkungan di `config/settings.py` dibaca dari `.env` (cont
 | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | database | SQLite `db.sqlite3` |
 | `DJANGO_LANGUAGE_CODE`, `DJANGO_TIME_ZONE`, `DJANGO_USE_I18N`, `DJANGO_USE_TZ` | lokal | `id`, `Asia/Jakarta`, `true`, `true` |
 | `DJANGO_STATIC_URL` | URL file statis | `static/` |
-| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL` | satu kamera (`demo`/`hls`/`mjpeg`) | demo |
-| `PS_CAMERAS` | banyak kamera, satu baris JSON; menggantikan tiga variabel di atas | – |
+| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL`, `PS_RTSP_URL` | satu kamera; mode `demo`/`rtsp`/`hls`/`mjpeg` (`PS_RTSP_URL` untuk rtsp, `PS_STREAM_URL` untuk hls/mjpeg) | demo |
+| `PS_CAMERAS` | banyak kamera (campur mode bebas), satu baris JSON; menggantikan empat variabel di atas | – |
+| `PS_FFMPEG_PATH` | lokasi ffmpeg (mode rtsp) | `ffmpeg` |
+| `PS_RTSP_TRANSPORT` | `tcp` atau `udp` | `tcp` |
+| `PS_RTSP_CODEC` | `copy` (H.264 apa adanya) atau `libx264` (encode ulang, wajib untuk H.265) | `copy` |
+| `PS_RTSP_IDLE_SECONDS` | ffmpeg dihentikan bila tak ada penonton sekian detik (0 = tidak pernah) | `60` |
 | `PS_HLS_ROOT` | folder keluaran HLS | `hls` |
 
 Variabel yang sudah diset di lingkungan proses (mis. `$env:DJANGO_DEBUG="false"`) menimpa isi `.env`. Nilai salah (boolean tidak valid, JSON rusak, `DJANGO_SECRET_KEY` kosong) langsung menghasilkan pesan galat yang jelas saat server dimulai. Struktur aplikasi (`INSTALLED_APPS`, `MIDDLEWARE`, `TEMPLATES`, dst.) tetap di kode. Di Windows, sunting `.env` dengan editor teks, jangan dengan `echo >` di PowerShell (menghasilkan UTF-16).
@@ -59,6 +63,7 @@ peoplesense/
     ├── services/
     │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
     │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
+    │   ├── rtsp_relay.py        # relay RTSP -> HLS (ffmpeg) untuk mode rtsp
     │   └── detections.py        # titik sambung ke pipeline deteksi nyata
     ├── templates/dashboard/
     │   ├── base.html  index.html
@@ -73,28 +78,59 @@ hls/                             # keluaran ffmpeg/MediaMTX, disajikan di /hls/
 
 ## Video langsung & hasil deteksi
 
-Panel ini punya tiga mode sumber video, diatur di `settings.CAMERAS`:
+Panel ini mendukung empat mode sumber video, diatur per kamera di `.env`. Semuanya bisa dicampur dalam satu dashboard lewat `PS_CAMERAS`; pemilih kamera muncul otomatis bila ada lebih dari satu.
 
 | Mode | Isi | Keterangan |
 |---|---|---|
-| `demo` | adegan simulasi di kanvas + deteksi simulasi | langsung jalan tanpa kamera; lengkap dengan kotak, ID, jejak, hitungan masuk/keluar |
-| `hls` | alamat `.m3u8` | disarankan untuk kamera sungguhan; pemutar hls.js dimuat otomatis dari CDN hanya di mode ini (Safari memutar HLS secara native) |
+| `rtsp` | `rtsp://…` dari kamera | server menjalankan ffmpeg (RTSP → HLS) dan browser memutar HLS-nya; lihat bagian di bawah |
+| `hls` | alamat `.m3u8` yang sudah ada | mis. dari MediaMTX/go2rtc atau ffmpeg yang Anda jalankan sendiri; pemutar hls.js dimuat dari CDN hanya di mode HLS/RTSP (Safari memutar HLS secara native) |
 | `mjpeg` | alamat stream MJPEG | latensi rendah, tetapi boros bandwidth |
+| `demo` | adegan simulasi di kanvas + deteksi simulasi | langsung jalan tanpa kamera; lengkap dengan kotak, ID, jejak, hitungan masuk/keluar |
 
-Browser **tidak bisa memutar RTSP**, jadi RTSP kamera harus dikonversi dulu ke HLS (atau MJPEG). Contoh dengan ffmpeg (satu baris, PowerShell/bash), kamera H.264:
+### Kamera RTSP
+
+Browser **tidak bisa memutar RTSP**, jadi untuk mode `rtsp` Django menjalankan ffmpeg sendiri (`services/rtsp_relay.py`). Cukup isi `.env`:
+
+```
+PS_STREAM_MODE=rtsp
+PS_RTSP_URL=rtsp://USER:PASSWORD@192.168.1.10:554/stream1
+# PS_RTSP_CODEC=copy        # kamera H.264 (ringan di CPU). Kamera H.265: libx264
+```
+
+Prasyarat: ffmpeg terpasang (Windows: `winget install Gyan.FFmpeg`, lalu buka terminal baru; atau isi `PS_FFMPEG_PATH` dengan path lengkap). Karakter khusus di kata sandi harus di-URL-encode (`@` → `%40`, `#` → `%23`). Path stream RTSP berbeda tiap merek (mis. `/stream1`, `/Streaming/Channels/101`, `/cam/realmonitor?channel=1&subtype=0`); cek di manual kamera, atau uji dulu di VLC.
+
+Cara kerjanya:
+- ffmpeg dijalankan saat dashboard dibuka dan dihentikan otomatis bila tidak ada yang menonton (`PS_RTSP_IDLE_SECONDS`), jadi tidak makan CPU saat dibiarkan.
+- Bila ffmpeg mati atau stream macet, dijalankan ulang otomatis dengan jeda 3 detik.
+- Galat ditampilkan di panel dengan petunjuk, mis. "Autentikasi ditolak. Periksa username dan password", "Kamera menolak koneksi. Periksa IP dan port RTSP", atau "Path stream tidak ditemukan".
+- URL RTSP dan kata sandi hanya dipakai server: tidak dikirim ke browser dan disamarkan dari pesan galat. Browser hanya menerima `/hls/<id>/index.m3u8`.
+- Dengan `copy`, ffmpeg hanya mengemas ulang tanpa encode, sehingga cocok untuk CPU yang terbatas. Kamera H.265 perlu `libx264`, yang jauh lebih berat di CPU.
+- Satu instance server per folder HLS. Jika server sebelumnya mati mendadak dan meninggalkan ffmpeg yatim, ffmpeg itu dihentikan otomatis saat server berikutnya mulai.
+
+Keamanan: `/hls/` dan `/api/live/` belum memakai login. Selama dipakai di jaringan lokal tidak masalah, tetapi tambahkan autentikasi sebelum dashboard dibuka ke luar (tunnel/internet), karena siapa pun yang bisa membuka alamatnya bisa melihat video kamera.
+
+### Memakai ffmpeg/gateway sendiri (mode `hls`)
+
+Jika Anda lebih suka mengelola konversi sendiri (atau memakai MediaMTX/go2rtc), jalankan ffmpeg secara manual (satu baris), kamera H.264:
 
 ```
 ffmpeg -rtsp_transport tcp -i "rtsp://USER:PASS@192.168.1.10:554/stream1" -c:v copy -an -f hls -hls_time 1 -hls_list_size 6 -hls_flags delete_segments+program_date_time hls/cam1/index.m3u8
 ```
 
-Buat folder `hls/cam1` dulu. Jika kamera H.265, ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Untuk `copy`, atur GOP kamera sekitar 1 detik agar segmen pendek. Alternatif yang lebih praktis: MediaMTX atau go2rtc. Lalu isi `.env`:
+Buat folder `hls/cam1` dulu. Untuk kamera H.265 ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Lalu isi `.env`:
 
 ```
 PS_STREAM_MODE=hls
 PS_STREAM_URL=/hls/cam1/index.m3u8
 ```
 
-Kata sandi RTSP tetap di server (perintah ffmpeg/gateway); browser hanya menerima alamat HLS/MJPEG. Lebih dari satu kamera: isi `PS_CAMERAS` di `.env`, pemilih kamera muncul otomatis.
+Banyak kamera dengan mode campuran (satu baris JSON, diberi kutip tunggal):
+
+```
+PS_CAMERAS='[{"id":"cam1","name":"Pintu Utama","mode":"rtsp","rtsp_url":"rtsp://USER:PASSWORD@192.168.1.10:554/stream1"},{"id":"cam2","name":"Area Kasir","mode":"mjpeg","url":"http://192.168.1.50:8081/video"},{"id":"cam3","name":"Gudang","mode":"hls","url":"/hls/cam3/index.m3u8"}]'
+```
+
+`id` kamera hanya boleh huruf, angka, `_` dan `-` (dipakai sebagai nama folder HLS).
 
 ### Sinkronisasi overlay dengan video
 
@@ -103,7 +139,7 @@ Cara paling presisi: beri `ts` deteksi = waktu tangkap frame (jam server tersink
 
 ### Status kamera nyata
 
-Selama backend deteksi belum terhubung, kamera `hls`/`mjpeg` hanya menampilkan video dan pesan "Backend deteksi belum terhubung". Kotak palsu sengaja **tidak** digambar di atas video asli. Sambungkan di `services/detections.py::get_frame()`; zona dan garis hitung kamera itu dikembalikan oleh `get_config()` (hasil kalibrasi).
+Selama backend deteksi belum terhubung, kamera `rtsp`/`hls`/`mjpeg` hanya menampilkan video dan pesan "Backend deteksi belum terhubung". Kotak palsu sengaja **tidak** digambar di atas video asli. Sambungkan di `services/detections.py::get_frame()`; zona dan garis hitung kamera itu dikembalikan oleh `get_config()` (hasil kalibrasi).
 
 ### Kontrak data live
 
@@ -111,8 +147,8 @@ Selama backend deteksi belum terhubung, kamera `hls`/`mjpeg` hanya menampilkan v
 
 ```json
 {
-  "cameras": [{"id": "cam1", "name": "Pintu Utama", "mode": "hls"}],
-  "camera":  {"id": "cam1", "name": "Pintu Utama", "mode": "hls", "url": "/hls/cam1/index.m3u8"},
+  "cameras": [{"id": "cam1", "name": "Pintu Utama", "mode": "rtsp"}],
+  "camera":  {"id": "cam1", "name": "Pintu Utama", "mode": "rtsp", "playback": "hls", "url": "/hls/cam1/index.m3u8"},
   "frame": {"w": 1280, "h": 720},
   "poll_ms": 250,
   "floor": [[x, y], [x, y], [x, y], [x, y]],
@@ -128,6 +164,7 @@ Selama backend deteksi belum terhubung, kamera `hls`/`mjpeg` hanya menampilkan v
   "ts": 1797563363.613,
   "source": "demo",
   "simulated": true,
+  "stream": {"state": "running", "error": null},
   "fps": 25, "inference_ms": 37,
   "message": null,
   "detections": [{
@@ -139,6 +176,7 @@ Selama backend deteksi belum terhubung, kamera `hls`/`mjpeg` hanya menampilkan v
 }
 ```
 
+- `camera.playback` adalah cara browser memutar video (`hls`, `mjpeg`, `demo`); untuk mode `rtsp` selalu `hls`. `stream` hanya ada untuk kamera `rtsp`: `state` bernilai `starting`, `running`, `error` (dengan teks di `error`), atau `stopped`.
 - Semua koordinat dinormalisasi 0–1 terhadap frame; `bbox` = `[x, y, lebar, tinggi]` dari sudut kiri-atas. `floor` hanya dipakai adegan demo; untuk kamera nyata boleh `null`.
 - `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`. `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
 - `ts` dan `t` dalam epoch detik pada jam yang sama. `events` berisi kejadian dengan `since < t <= ts`; `key` harus unik agar tidak terhitung dua kali.

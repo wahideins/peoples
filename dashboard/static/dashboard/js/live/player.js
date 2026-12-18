@@ -80,19 +80,21 @@
     }).catch((err) => { if (my === token) onStatus('error', err.message); });
   }
 
-  /** Mulai memutar `cam` ({mode, url}). onStatus(status, pesan?) dengan status connecting|live|error. */
+  /** Mulai memutar `cam` ({mode, playback?, url}). onStatus(status, pesan?) dengan status connecting|live|error.
+   *  Kamera "rtsp" diputar sebagai HLS (playback = "hls") hasil relay ffmpeg di server. */
   function start(cam, els, onStatus) {
     stop(els);
     const my = token;
-    els.video.hidden = cam.mode !== 'hls';
-    els.mjpeg.hidden = cam.mode !== 'mjpeg';
-    els.scene.hidden = cam.mode !== 'demo';
+    const playback = cam.playback || cam.mode;
+    els.video.hidden = playback !== 'hls';
+    els.mjpeg.hidden = playback !== 'mjpeg';
+    els.scene.hidden = playback !== 'demo';
 
-    if (cam.mode === 'demo') return onStatus('live');
-    if (!cam.url) return onStatus('error', 'URL stream belum diatur di settings.CAMERAS.');
+    if (playback === 'demo') return onStatus('live');
+    if (!cam.url) return onStatus('error', 'URL stream belum diatur (PS_STREAM_URL di .env).');
 
-    onStatus('connecting', 'Menghubungkan ke stream…');
-    if (cam.mode === 'mjpeg') startMjpeg(cam, els, onStatus, my, 0);
+    onStatus('connecting', cam.mode === 'rtsp' ? 'Menghubungkan ke kamera RTSP…' : 'Menghubungkan ke stream…');
+    if (playback === 'mjpeg') startMjpeg(cam, els, onStatus, my, 0);
     else startHls(cam, els, onStatus, my);
   }
 

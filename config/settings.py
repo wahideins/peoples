@@ -9,7 +9,9 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from .env import env_bool, env_json, env_list, env_str, load_dotenv
+import re
+
+from .env import env_bool, env_int, env_json, env_list, env_str, load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -81,12 +83,15 @@ USE_TZ = env_bool("DJANGO_USE_TZ", True)
 
 # --- Video langsung -----------------------------------------------------------
 # mode: "demo"  -> adegan simulasi + deteksi simulasi (tanpa kamera)
-#       "hls"   -> stream HLS (.m3u8), mis. hasil ffmpeg/MediaMTX dari RTSP kamera
+#       "rtsp"  -> kamera RTSP; server menjalankan ffmpeg (RTSP -> HLS), browser memutar HLS-nya
+#       "hls"   -> stream HLS (.m3u8) yang sudah ada, mis. dari MediaMTX/go2rtc
 #       "mjpeg" -> stream MJPEG (latensi rendah)
-# Browser TIDAK bisa memutar RTSP langsung; url di sini adalah alamat HLS/MJPEG hasil konversi,
-# jangan isi dengan URL RTSP berisi kata sandi.
-# Satu kamera: PS_CAMERA_NAME, PS_STREAM_MODE, PS_STREAM_URL.
-# Banyak kamera: PS_CAMERAS berisi daftar JSON dan menggantikan tiga variabel di atas.
+# Browser TIDAK bisa memutar RTSP langsung. Pada mode "rtsp", URL RTSP (beserta kata sandinya)
+# hanya dipakai server dan tidak pernah dikirim ke browser.
+# Satu kamera: PS_CAMERA_NAME, PS_STREAM_MODE, PS_STREAM_URL (hls/mjpeg) atau PS_RTSP_URL (rtsp).
+# Banyak kamera: PS_CAMERAS berisi daftar JSON dan menggantikan variabel-variabel di atas.
+CAMERA_MODES = ("demo", "rtsp", "hls", "mjpeg")
+
 _cameras = env_json("PS_CAMERAS")
 if _cameras is None:
     _cameras = [
@@ -95,14 +100,45 @@ if _cameras is None:
             "name": env_str("PS_CAMERA_NAME", "Kamera Pintu Utama"),
             "mode": env_str("PS_STREAM_MODE", "demo"),
             "url": env_str("PS_STREAM_URL", ""),
+            "rtsp_url": env_str("PS_RTSP_URL", ""),
         }
     ]
 if not (isinstance(_cameras, list) and _cameras and all(isinstance(c, dict) and "id" in c for c in _cameras)):
     raise ImproperlyConfigured('PS_CAMERAS harus berupa daftar JSON tidak kosong, tiap elemen berisi "id".')
+
+_seen_ids = set()
+for _cam in _cameras:
+    _cam["id"] = str(_cam["id"])
+    _cam.setdefault("mode", "demo")
+    # id dipakai sebagai nama folder HLS dan bagian URL, jadi dibatasi ke karakter aman.
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", _cam["id"]):
+        raise ImproperlyConfigured(f'id kamera {_cam["id"]!r} tidak valid: gunakan huruf, angka, "_" atau "-" (maks 40).')
+    if _cam["id"] in _seen_ids:
+        raise ImproperlyConfigured(f'id kamera {_cam["id"]!r} dipakai lebih dari sekali.')
+    _seen_ids.add(_cam["id"])
+    if _cam["mode"] not in CAMERA_MODES:
+        raise ImproperlyConfigured(f'Mode kamera {_cam["id"]!r} tidak dikenal: {_cam["mode"]!r} (pilih: {", ".join(CAMERA_MODES)}).')
+    if _cam["mode"] == "rtsp" and not str(_cam.get("rtsp_url", "")).lower().startswith(("rtsp://", "rtsps://")):
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r} bermode rtsp: rtsp_url (PS_RTSP_URL) harus diawali rtsp:// atau rtsps://.')
+    if _cam.get("codec") not in (None, "", "copy", "libx264") or _cam.get("transport") not in (None, "", "tcp", "udp"):
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "codec" harus copy/libx264 dan "transport" harus tcp/udp.')
 CAMERAS = _cameras
 
-# Folder keluaran ffmpeg/MediaMTX yang disajikan di /hls/ (lihat README).
+# Folder keluaran HLS (hasil relay RTSP atau ffmpeg/MediaMTX eksternal), disajikan di /hls/.
 HLS_ROOT = _path(env_str("PS_HLS_ROOT", "hls"))
+
+# Relay RTSP -> HLS (mode "rtsp"). Bisa ditimpa per kamera lewat kunci "codec" dan "transport" di PS_CAMERAS.
+FFMPEG_PATH = env_str("PS_FFMPEG_PATH", "ffmpeg")
+# tcp lebih andal lewat jaringan/tunnel; udp hanya bila kamera/jaringan mendukung.
+RTSP_TRANSPORT = env_str("PS_RTSP_TRANSPORT", "tcp")
+# copy = salin H.264 apa adanya (ringan, tanpa encode ulang). libx264 = encode ulang (wajib untuk kamera H.265).
+RTSP_CODEC = env_str("PS_RTSP_CODEC", "copy")
+# ffmpeg dihentikan bila tidak ada yang menonton selama sekian detik (0 = jangan dihentikan).
+RTSP_IDLE_SECONDS = env_int("PS_RTSP_IDLE_SECONDS", 60)
+if RTSP_TRANSPORT not in ("tcp", "udp"):
+    raise ImproperlyConfigured("PS_RTSP_TRANSPORT harus tcp atau udp.")
+if RTSP_CODEC not in ("copy", "libx264"):
+    raise ImproperlyConfigured("PS_RTSP_CODEC harus copy atau libx264.")
 
 # --- File statis --------------------------------------------------------------
 STATIC_URL = env_str("DJANGO_STATIC_URL", "static/")
