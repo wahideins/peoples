@@ -1,13 +1,7 @@
-# Add to the project's .gitignore
+.env
+.venv/
 __pycache__/
 *.pyc
-.venv/
-venv/
-staticfiles/
-.env
-.DS_Store
-data/
-*.pt
-config/
-runs/
-vision/
+db.sqlite3
+hls/*
+!hls/.gitkeep

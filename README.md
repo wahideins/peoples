@@ -20,8 +20,29 @@ Pemilih periode "Hari ini / 7 hari" mengirim `?period=today|7d`. KPI, antrean, d
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .env
+# isi DJANGO_SECRET_KEY di .env: python -c "import secrets; print(secrets.token_urlsafe(50))"
 python manage.py runserver
 ```
+
+## Konfigurasi (.env)
+
+Semua pengaturan per-lingkungan di `config/settings.py` dibaca dari `.env` (contoh lengkap dengan komentar: `.env.example`). Pemuatnya ada di `config/env.py` dan tidak butuh paket tambahan.
+
+| Variabel | Fungsi | Default |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | kunci rahasia, **wajib** | – |
+| `DJANGO_DEBUG` | `true`/`false` | `false` |
+| `DJANGO_ALLOWED_HOSTS` | daftar host, dipisah koma | kosong |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | origin HTTPS/tunnel, dipisah koma | kosong |
+| `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | database | SQLite `db.sqlite3` |
+| `DJANGO_LANGUAGE_CODE`, `DJANGO_TIME_ZONE`, `DJANGO_USE_I18N`, `DJANGO_USE_TZ` | lokal | `id`, `Asia/Jakarta`, `true`, `true` |
+| `DJANGO_STATIC_URL` | URL file statis | `static/` |
+| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL` | satu kamera (`demo`/`hls`/`mjpeg`) | demo |
+| `PS_CAMERAS` | banyak kamera, satu baris JSON; menggantikan tiga variabel di atas | – |
+| `PS_HLS_ROOT` | folder keluaran HLS | `hls` |
+
+Variabel yang sudah diset di lingkungan proses (mis. `$env:DJANGO_DEBUG="false"`) menimpa isi `.env`. Nilai salah (boolean tidak valid, JSON rusak, `DJANGO_SECRET_KEY` kosong) langsung menghasilkan pesan galat yang jelas saat server dimulai. Struktur aplikasi (`INSTALLED_APPS`, `MIDDLEWARE`, `TEMPLATES`, dst.) tetap di kode. Di Windows, sunting `.env` dengan editor teks, jangan dengan `echo >` di PowerShell (menghasilkan UTF-16).
 
 Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet. Panel video langsung langsung berjalan dalam mode demo tanpa kamera.
 
@@ -30,7 +51,8 @@ Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneks
 ```
 peoplesense/
 ├── manage.py
-├── config/                      # settings, urls, wsgi
+├── .env.example                 # salin menjadi .env (tidak di-commit)
+├── config/                      # settings (dibaca dari .env), env.py (pemuat), urls, wsgi
 └── dashboard/
     ├── urls.py  views.py        # halaman + endpoint JSON
     ├── live_views.py            # konfigurasi kamera, deteksi live, penyaji berkas HLS
@@ -65,13 +87,14 @@ Browser **tidak bisa memutar RTSP**, jadi RTSP kamera harus dikonversi dulu ke H
 ffmpeg -rtsp_transport tcp -i "rtsp://USER:PASS@192.168.1.10:554/stream1" -c:v copy -an -f hls -hls_time 1 -hls_list_size 6 -hls_flags delete_segments+program_date_time hls/cam1/index.m3u8
 ```
 
-Buat folder `hls/cam1` dulu. Jika kamera H.265, ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Untuk `copy`, atur GOP kamera sekitar 1 detik agar segmen pendek. Alternatif yang lebih praktis: MediaMTX atau go2rtc. Lalu jalankan (PowerShell):
+Buat folder `hls/cam1` dulu. Jika kamera H.265, ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Untuk `copy`, atur GOP kamera sekitar 1 detik agar segmen pendek. Alternatif yang lebih praktis: MediaMTX atau go2rtc. Lalu isi `.env`:
 
-```powershell
-$env:PS_STREAM_MODE="hls"; $env:PS_STREAM_URL="/hls/cam1/index.m3u8"; python manage.py runserver
+```
+PS_STREAM_MODE=hls
+PS_STREAM_URL=/hls/cam1/index.m3u8
 ```
 
-Kata sandi RTSP tetap di server (perintah ffmpeg/gateway); browser hanya menerima alamat HLS/MJPEG. Lebih dari satu kamera: tambahkan entri di `CAMERAS`, pemilih kamera muncul otomatis.
+Kata sandi RTSP tetap di server (perintah ffmpeg/gateway); browser hanya menerima alamat HLS/MJPEG. Lebih dari satu kamera: isi `PS_CAMERAS` di `.env`, pemilih kamera muncul otomatis.
 
 ### Sinkronisasi overlay dengan video
 
