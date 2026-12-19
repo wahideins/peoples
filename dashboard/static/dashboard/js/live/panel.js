@@ -6,6 +6,7 @@
   const FEED_MAX = 12;
   const SEEN_MAX = 2000;
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+  const who_ = (p) => (p.gender || p.age ? `${cap(p.gender)} ${p.age || ''}`.trim() : 'Orang');
 
   const state = { pending: [], seen: new Set(), feed: [], nIn: 0, nOut: 0, startTs: null, selected: null, rows: new Map() };
 
@@ -44,7 +45,7 @@
     time.textContent = fmtTime(e.t);
     const icon = document.createElement('span');
     const text = document.createElement('span');
-    const who = `#${e.id} ${cap(e.gender)} ${e.age}`;
+    const who = `#${e.id} ${e.gender || e.age ? who_(e) : 'Orang'}`;
     if (e.type === 'in') { icon.className = 'lv__ev-in'; icon.textContent = '▲'; text.textContent = `${who} masuk`; }
     else if (e.type === 'out') { icon.className = 'lv__ev-out'; icon.textContent = '▼'; text.textContent = `${who} keluar`; }
     else { icon.className = 'lv__ev-zone'; icon.textContent = '◆'; text.textContent = `${who} masuk zona ${e.zone_name}`; }
@@ -103,7 +104,7 @@
       const dot = document.createElement('i');
       dot.className = 'lv__gdot';
       dot.style.background = GCOL[p.gender] || '#94a3b8';
-      c[1].append(dot, `${cap(p.gender)} ${p.age}`);
+      c[1].append(dot, who_(p));
       c[2].textContent = p.zone_name || '–';
       c[3].textContent = fmtDwell(p.dwell_s);
       c[4].textContent = Math.round(p.conf * 100) + '%';

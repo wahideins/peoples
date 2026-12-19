@@ -168,6 +168,7 @@ def config():
         "line": {
             "p1": [_r4(v) for v in project(LINE_X[0], LINE_Y)],
             "p2": [_r4(v) for v in project(LINE_X[1], LINE_Y)],
+            "inside": [_r4(v) for v in project(0.1, 0.80)],
             "label": "Garis hitung pintu",
             "in_direction": "up",
         },

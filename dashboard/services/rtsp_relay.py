@@ -157,6 +157,15 @@ _HINTS = [
     (r"timed out|Connection timed out", "Koneksi ke kamera timeout. Periksa IP kamera dan jaringan."),
     (r"No route to host|Network is unreachable", "Kamera tidak terjangkau dari server. Periksa jaringan."),
     (r"Name or service not known|Could not resolve|nodename nor servname|getaddrinfo", "Nama host kamera tidak dapat ditemukan."),
+    (r"-10054|Connection reset|Failed reading RTSP data", (
+        "Kamera memutus koneksi tepat setelah terhubung. Penyebab umum: (1) batas koneksi RTSP kamera/NVR penuh, tutup "
+        "VLC/aplikasi lain dan ffmpeg sisa; (2) path atau nomor channel salah (NVR Hikvision: 1501 = channel 15, kamera "
+        "tunggal: 101 utama / 102 sub); (3) pembatasan alamat IP atau pengaturan autentikasi RTSP di kamera; "
+        "(4) akun tidak punya izin live view.")),
+    (r"Invalid data found", (
+        "Alamat itu terhubung, tetapi jawabannya bukan stream RTSP yang valid. Periksa: (1) port, RTSP biasanya 554 "
+        "(80/8080 umumnya web/HTTP); (2) path stream di akhir URL sesuai merek kamera; (3) karakter khusus di kata sandi "
+        "sudah di-URL-encode (@ jadi %40, # jadi %23); (4) coba PS_RTSP_TRANSPORT=udp.")),
 ]
 
 

@@ -85,6 +85,16 @@ def env_int(name, default=None):
         raise ImproperlyConfigured(f"{name} harus berupa bilangan bulat (diterima: {value!r}).") from exc
 
 
+def env_float(name, default=None):
+    value = os.environ.get(name)
+    if value is None or value.strip() == "":
+        return default
+    try:
+        return float(value.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} harus berupa angka (diterima: {value!r}).") from exc
+
+
 def env_list(name, default=None):
     """Daftar dipisah koma; elemen kosong dibuang."""
     value = os.environ.get(name)

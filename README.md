@@ -64,7 +64,10 @@ peoplesense/
     │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
     │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
     │   ├── rtsp_relay.py        # relay RTSP -> HLS (ffmpeg) untuk mode rtsp
-    │   └── detections.py        # titik sambung ke pipeline deteksi nyata
+    │   ├── detections.py        # memilih sumber deteksi (demo / worker model)
+    │   └── detector_client.py   # klien HTTP ke worker deteksi
+    ├── detector/                # worker: model.py (YOLO), capture.py, analytics.py, calibration.py, runner.py, server.py
+    ├── management/commands/run_detector.py
     ├── templates/dashboard/
     │   ├── base.html  index.html
     │   └── partials/            # _live, _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
@@ -72,8 +75,10 @@ peoplesense/
         ├── css/                 # dashboard.css, live.css
         └── js/
             ├── api.js  charts.js  heatmap.js  main.js
-            └── live/            # buffer, player, scene, overlay, panel, controller
+            └── live/            # buffer, player, scene, overlay, panel, calibrate, controller
 hls/                             # keluaran ffmpeg/MediaMTX, disajikan di /hls/
+calibration/                     # <id-kamera>.json: garis hitung & zona
+tests/                           # tes worker deteksi
 ```
 
 ## Video langsung & hasil deteksi
@@ -178,9 +183,55 @@ Selama backend deteksi belum terhubung, kamera `rtsp`/`hls`/`mjpeg` hanya menamp
 
 - `camera.playback` adalah cara browser memutar video (`hls`, `mjpeg`, `demo`); untuk mode `rtsp` selalu `hls`. `stream` hanya ada untuk kamera `rtsp`: `state` bernilai `starting`, `running`, `error` (dengan teks di `error`), atau `stopped`.
 - Semua koordinat dinormalisasi 0–1 terhadap frame; `bbox` = `[x, y, lebar, tinggi]` dari sudut kiri-atas. `floor` hanya dipakai adegan demo; untuk kamera nyata boleh `null`.
-- `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`. `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
+- `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`, atau `null` bila tidak diketahui (juga `age`). `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
 - `ts` dan `t` dalam epoch detik pada jam yang sama. `events` berisi kejadian dengan `since < t <= ts`; `key` harus unik agar tidak terhitung dua kali.
 - Polling 4 kali per detik cukup untuk satu atau dua kamera. Untuk skala lebih besar, ganti ke WebSocket/SSE; cukup ubah `poll()` di `js/live/controller.js`.
+
+## Model deteksi (YOLO + tracking)
+
+Deteksi berjalan di **proses terpisah** (`run_detector`) supaya inferensi tidak menghambat Django. Worker membaca video
+langsung dari kamera lewat OpenCV, mendeteksi orang (YOLO, kelas *person*), melacaknya (ByteTrack), lalu menghitung garis
+masuk/keluar, zona, dan dwell. Django hanya mengambil hasilnya lewat HTTP lokal (`127.0.0.1:8765`) dan meneruskannya ke
+overlay yang sudah ada. Metode video lain (demo/hls/mjpeg/rtsp) tidak berubah.
+
+**Langkah:**
+
+1. `pip install -r requirements-detector.txt` (memasang `ultralytics`, yang menarik PyTorch; unduhan besar).
+2. Di `.env`: `PS_DETECT=true`. Disarankan `PS_DETECT_URL` diisi **sub-stream** beresolusi rendah (Hikvision: channel 102 atau 1502),
+   bukan stream utama 720p/1080p. Kosong = memakai `PS_RTSP_URL`.
+3. Uji: `python manage.py run_detector --check` (memuat model, membuka stream, mencetak ms/frame).
+4. Jalankan dua proses: `python manage.py run_detector` dan `python manage.py runserver`.
+5. Di dashboard klik **Kalibrasi garis**: klik dua ujung garis (mis. di pintu), lalu satu titik di sisi *dalam*. Salin JSON ke
+   `calibration/<id-kamera>.json`. Worker memuat ulang otomatis (~2 detik); tanpa menjalankan ulang.
+
+Contoh `calibration/cam1.json` (zona ditulis manual, koordinat 0-1 dari kiri-atas):
+
+```json
+{
+  "line": {"p1": [0.10, 0.55], "p2": [0.90, 0.55], "inside": [0.50, 0.90], "label": "Pintu"},
+  "zones": [{"id": "kasir", "name": "Kasir", "polygon": [[0.1,0.1],[0.4,0.1],[0.4,0.4],[0.1,0.4]]}]
+}
+```
+
+Pengaturan (`.env`): `PS_DETECTOR_MODEL` (default `yolo11n.pt`, diunduh otomatis; `.onnx`/folder OpenVINO juga bisa),
+`PS_DETECTOR_DEVICE` (kosong/`cpu`/`0`), `PS_DETECTOR_CONF`, `PS_DETECTOR_IMGSZ`, `PS_DETECTOR_FPS`, `PS_DETECTOR_HOST/PORT`,
+`PS_CALIBRATION_DIR`. Per kamera di `PS_CAMERAS`: `"detect": true`, `"detect_url": "..."`.
+
+**Cara hitung masuk/keluar:** titik kaki (tengah-bawah kotak) dibandingkan dengan sisi garis; satu orang dihitung bila melewati
+garis **dan** melampaui zona mati ±1,5% frame (meredam kotak yang bergoyang). Pada CPU i5-6200U, mulailah dengan `yolo11n`,
+`PS_DETECTOR_IMGSZ=480`-`640`, `PS_DETECTOR_FPS=3`-`5`, lalu lihat angka *ms* di pojok kanan atas video dan sesuaikan; angka itu
+nyata, bukan perkiraan. GT 1030 (2 GB) bisa dipakai lewat PyTorch CUDA (`PS_DETECTOR_DEVICE=0`) tetapi manfaatnya kecil dibanding
+ongkos pemasangannya; ekspor OpenVINO untuk CPU Intel sering lebih praktis.
+
+**Batas yang perlu diketahui:**
+
+- Orang yang *pertama kali* terdeteksi sudah di seberang garis tidak dihitung; ID bisa tertukar saat orang saling menutupi, sehingga hitungan bisa meleset. Validasi dengan hitung manual beberapa menit sebelum dipercaya.
+- Gender dan usia **belum** diisi model (tampil "Orang"/"Tidak diketahui"). Itu butuh model terpisah dan lebih sensitif secara akurasi dan privasi (UU PDP). Kartu KPI, antrean, dwell, dan heatmap di bagian atas dashboard masih data contoh.
+- Lisensi: Ultralytics YOLO berlisensi AGPL-3.0 (atau lisensi komersial). Perhatikan bila produk dijual/di-host untuk pihak lain.
+- Endpoint worker hanya mendengarkan `127.0.0.1`. `/api/live/` dan `/hls/` masih **tanpa login**; tambahkan autentikasi sebelum dibuka di luar LAN.
+- Belum diuji di sini dengan YOLO dan kamera sungguhan (hanya model/capture tiruan, berkas video, dan browser). Jalankan `--check` di mesin Anda.
+
+Tes: `python -m unittest tests.test_detector -v`.
 
 ## Menyambung ke backend nyata
 

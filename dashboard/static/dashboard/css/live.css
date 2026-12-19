@@ -107,3 +107,12 @@
 @media (prefers-reduced-motion: reduce) {
   .lv__badge[data-state="connecting"] i { animation: none; }
 }
+
+/* Kalibrasi garis hitung */
+#lv-overlay.is-calibrating { pointer-events: auto; cursor: crosshair; }
+.lv__calib { border: 1px solid var(--border, #2a3550); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.lv__calib[hidden] { display: none; }
+.lv__calib-step { margin: 0; font-weight: 600; }
+.lv__calib-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv__calib-json { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; box-sizing: border-box; }
+.lv__sw--o { background: #94a3b8; }

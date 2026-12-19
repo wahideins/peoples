@@ -26,7 +26,9 @@
   };
 
   FrameBuffer.prototype.push = function (frame, sentAt, recvAt) {
-    const off = frame.ts - (sentAt + recvAt) / 2;
+    const off = (frame.now !== undefined ? frame.now : frame.ts) - (sentAt + recvAt) / 2;
+    const tail = this.frames[this.frames.length - 1];
+    if (tail && frame.ts < tail.ts - 5) this.frames = []; // worker deteksi dimulai ulang: jam frame mundur
     this.offset = this.offset === null ? off : this.offset * 0.8 + off * 0.2;
     const last = this.last();
     if (last && frame.ts <= last.ts) return;

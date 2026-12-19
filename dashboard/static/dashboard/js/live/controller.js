@@ -13,7 +13,7 @@
   const octx = els.overlay.getContext('2d');
   const buffer = new L.FrameBuffer();
 
-  const BASE_DELAY = 0.6;   // detik: ruang untuk interpolasi antar polling
+  const BASE_DEFAULT = 0.6; // detik: ruang untuk interpolasi antar polling (server bisa menaikkan: cfg.base_delay)
   const TRAIL_SPAN = 3;     // detik
   const UI_EVERY_MS = 500;
   const MODE_LABEL = { demo: 'Video simulasi', rtsp: 'Kamera RTSP (via HLS)', hls: 'Stream HLS', mjpeg: 'Stream MJPEG' };
@@ -95,7 +95,10 @@
       lastEventTs = frame.ts;
       fails = 0;
       notes.poll = null;
-      notes.detect = frame.message || null;
+      if (frame.calibration && !L.calibrate.active()) { cfg.line = frame.calibration.line; cfg.zones = frame.calibration.zones; }
+      notes.detect = frame.message
+        || (frame.source === 'model' && !cfg.line && !L.calibrate.active()
+          ? 'Belum ada garis hitung: klik "Kalibrasi garis" lalu simpan hasilnya agar masuk/keluar bisa dihitung.' : null);
 
       // Status relay RTSP -> HLS di server (hanya ada untuk kamera bermode rtsp).
       const hadStreamError = !!notes.stream;
@@ -111,7 +114,7 @@
   }
 
   // ---------- loop gambar ----------
-  function totalDelay() { return BASE_DELAY + (cam.mode === 'demo' ? 0 : delay); }
+  function totalDelay() { return ((cfg && cfg.base_delay) || BASE_DEFAULT) + (cam.mode === 'demo' ? 0 : delay); }
 
   function uiTick(t, persons) {
     L.panel.releaseEvents(t);
@@ -122,7 +125,7 @@
     const perf = $('lv-perf');
     if (last && last.fps) {
       perf.hidden = false;
-      perf.textContent = `${last.simulated ? 'Simulasi · ' : ''}${last.fps} FPS · ${last.inference_ms} ms`;
+      perf.textContent = `${last.simulated ? 'Simulasi · ' : ''}${last.fps} FPS` + (last.inference_ms != null ? ` · ${last.inference_ms} ms` : '');
     } else {
       perf.hidden = true;
     }
@@ -209,6 +212,8 @@
     $('lv-sync').hidden = cam.mode === 'demo';
     $('lv-delay-auto').hidden = (cam.playback || cam.mode) !== 'hls';
 
+    $('lv-calib-btn').hidden = !cfg.calibratable;
+    L.calibrate.reset();
     L.player.start(cam, els, onPlayerStatus);
     poll(token);
   }
@@ -258,6 +263,13 @@
     else if (els.stage.requestFullscreen) els.stage.requestFullscreen();
   });
 
+  L.calibrate.init({
+    canvas: els.overlay,
+    getView: () => view,
+    getCam: () => cam,
+    setLine: (line) => { cfg.line = line; },
+    getLine: () => cfg && cfg.line,
+  });
   requestAnimationFrame(draw);
   loadCamera(store.get('ps.live.camera', null));
 })();

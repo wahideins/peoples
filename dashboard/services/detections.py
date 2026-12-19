@@ -8,16 +8,30 @@ asli), sehingga video tetap tampil dan UI memberi tahu bahwa deteksi belum terse
 """
 import time
 
-from . import live_sim
+from django.conf import settings
 
-NO_BACKEND_MESSAGE = "Backend deteksi belum terhubung. Video tampil tanpa kotak deteksi."
+from ..detector.calibration import CalibrationStore
+from . import detector_client, live_sim
+
+NO_BACKEND_MESSAGE = ("Deteksi nonaktif untuk kamera ini. Set PS_DETECT=true di .env dan jalankan "
+                      "python manage.py run_detector. Video tampil tanpa kotak deteksi.")
 
 
 def get_config(camera):
     """Geometri tampilan (lantai, zona, garis hitung). Kamera nyata: kosong sampai dikalibrasi."""
     cfg = live_sim.config()
     if camera["mode"] != "demo":
-        cfg.update(floor=None, zones=[], line=None)
+        cfg.update(floor=None, zones=[], line=None, calibratable=False)
+    if camera.get("detect"):
+        store = CalibrationStore(settings.DETECTOR["calibration_dir"], camera["id"], recheck=0)
+        calib = store.get()
+        fps = settings.DETECTOR["fps"]
+        cfg.update(
+            zones=calib["zones"], line=calib["line"], calibratable=True,
+            calibration_error=store.error,
+            # waktu tampil harus mundur cukup jauh agar ada >= 2 frame untuk diinterpolasi
+            base_delay=round(max(0.6, 2.0 / fps + 0.3), 2),
+        )
     return cfg
 
 
@@ -25,7 +39,8 @@ def get_frame(camera, since=None):
     if camera["mode"] == "demo":
         return live_sim.snapshot(since=since)
 
-    # TODO: hubungkan ke pipeline deteksi nyata (database/Redis/WebSocket relay) untuk camera["id"].
+    if camera.get("detect"):
+        return detector_client.fetch_frame(camera["id"], since)
     return {
         "ts": round(time.time(), 3),
         "source": "none",

@@ -41,7 +41,23 @@
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    chip(ctx, `${line.label} · ▲ masuk · ▼ keluar`, Math.max(4, x1), Math.max(2, y1 - 22), 'rgba(8,15,30,0.7)', '#7dd3fc');
+    if (line.inside) { // panah kecil dari tengah garis menuju sisi "dalam"
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const nx = line.inside[0] * w - mx, ny = line.inside[1] * h - my;
+      const len = Math.hypot(nx, ny) || 1;
+      const dx = line.p2[0] * w - line.p1[0] * w, dy = line.p2[1] * h - line.p1[1] * h;
+      const dl = Math.hypot(dx, dy) || 1;
+      let px = -dy / dl, py = dx / dl;               // normal garis
+      if (px * nx + py * ny < 0) { px = -px; py = -py; } // arahkan ke sisi dalam
+      ctx.beginPath();
+      ctx.moveTo(mx, my); ctx.lineTo(mx + px * 26, my + py * 26);
+      ctx.moveTo(mx + px * 26, my + py * 26);
+      ctx.lineTo(mx + px * 18 - py * 5, my + py * 18 + px * 5);
+      ctx.moveTo(mx + px * 26, my + py * 26);
+      ctx.lineTo(mx + px * 18 + py * 5, my + py * 18 - px * 5);
+      ctx.lineWidth = 2; ctx.stroke();
+    }
+    chip(ctx, line.inside ? `${line.label} · panah = arah masuk` : `${line.label} · ▲ masuk · ▼ keluar`, Math.max(4, x1), Math.max(2, y1 - 22), 'rgba(8,15,30,0.7)', '#7dd3fc');
   }
 
   function drawTrails(ctx, trails, persons, w, h) {
@@ -85,7 +101,7 @@
     ctx.shadowBlur = 0;
 
     const parts = ['#' + p.id];
-    if (flags.labels && bw >= 36) parts.push(`${cap(p.gender)} ${p.age}`);
+    if (flags.labels && bw >= 36 && (p.gender || p.age)) parts.push(`${cap(p.gender)} ${p.age || ''}`.trim());
     if (flags.labels && bw >= 52) parts.push(Math.round(p.conf * 100) + '%');
     const text = parts.join(' · ');
     ctx.font = FONT;

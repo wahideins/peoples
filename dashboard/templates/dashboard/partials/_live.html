@@ -9,6 +9,7 @@
         <span class="sr-only">Pilih kamera</span>
         <select id="lv-camera"></select>
       </label>
+      <button type="button" class="lv__btn" id="lv-calib-btn" hidden>Kalibrasi garis</button>
       <button type="button" class="lv__btn" id="lv-fullscreen">Layar penuh</button>
     </div>
   </header>
@@ -41,7 +42,20 @@
         <div class="lv__legend" aria-label="Legenda warna kotak">
           <span><i class="lv__sw lv__sw--m"></i>Pria</span>
           <span><i class="lv__sw lv__sw--f"></i>Wanita</span>
+          <span><i class="lv__sw lv__sw--o"></i>Tidak diketahui</span>
         </div>
+      </div>
+
+      <div class="lv__calib" id="lv-calib" hidden>
+        <p id="lv-calib-step" class="lv__calib-step"></p>
+        <div class="lv__calib-actions">
+          <button type="button" class="lv__btn lv__btn--sm" id="lv-calib-undo">Urungkan titik</button>
+          <button type="button" class="lv__btn lv__btn--sm" id="lv-calib-reset">Ulangi</button>
+          <button type="button" class="lv__btn lv__btn--sm" id="lv-calib-copy">Salin JSON</button>
+          <button type="button" class="lv__btn lv__btn--sm" id="lv-calib-close">Selesai</button>
+        </div>
+        <textarea id="lv-calib-json" class="lv__calib-json" rows="5" readonly aria-label="JSON kalibrasi"></textarea>
+        <p class="lv__sync-hint" id="lv-calib-help"></p>
       </div>
 
       <div class="lv__sync" id="lv-sync" hidden>

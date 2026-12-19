@@ -11,7 +11,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 import re
 
-from .env import env_bool, env_int, env_json, env_list, env_str, load_dotenv
+from .env import env_bool, env_float, env_int, env_json, env_list, env_str, load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -101,6 +101,7 @@ if _cameras is None:
             "mode": env_str("PS_STREAM_MODE", "demo"),
             "url": env_str("PS_STREAM_URL", ""),
             "rtsp_url": env_str("PS_RTSP_URL", ""),
+            "detect_url": env_str("PS_DETECT_URL", ""),
         }
     ]
 if not (isinstance(_cameras, list) and _cameras and all(isinstance(c, dict) and "id" in c for c in _cameras)):
@@ -120,9 +121,45 @@ for _cam in _cameras:
         raise ImproperlyConfigured(f'Mode kamera {_cam["id"]!r} tidak dikenal: {_cam["mode"]!r} (pilih: {", ".join(CAMERA_MODES)}).')
     if _cam["mode"] == "rtsp" and not str(_cam.get("rtsp_url", "")).lower().startswith(("rtsp://", "rtsps://")):
         raise ImproperlyConfigured(f'Kamera {_cam["id"]!r} bermode rtsp: rtsp_url (PS_RTSP_URL) harus diawali rtsp:// atau rtsps://.')
+    if "detect" in _cam:
+        _cam["detect"] = bool(_cam["detect"])
+    if _cam.get("detect_url") and not isinstance(_cam["detect_url"], str):
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "detect_url" harus berupa teks.')
     if _cam.get("codec") not in (None, "", "copy", "libx264") or _cam.get("transport") not in (None, "", "tcp", "udp"):
         raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "codec" harus copy/libx264 dan "transport" harus tcp/udp.')
 CAMERAS = _cameras
+
+# --- Model deteksi (worker terpisah: python manage.py run_detector) -------------
+# Detektor membaca video langsung dari kamera (bukan dari HLS), menjalankan YOLO + pelacak,
+# lalu Django mengambil hasilnya lewat HTTP lokal. Aktif per kamera lewat PS_DETECT=true
+# atau kunci "detect": true di PS_CAMERAS. Kamera bermode "demo" tidak memakai model.
+DETECT_DEFAULT = env_bool("PS_DETECT", False)
+DETECTOR = {
+    "model": env_str("PS_DETECTOR_MODEL", "yolo11n.pt"),
+    "device": env_str("PS_DETECTOR_DEVICE", ""),          # "", cpu, 0 (GPU), dst.
+    "conf": env_float("PS_DETECTOR_CONF", 0.35),
+    "imgsz": env_int("PS_DETECTOR_IMGSZ", 640),
+    "fps": env_float("PS_DETECTOR_FPS", 5.0),             # batas frame yang diproses per detik
+    "tracker": env_str("PS_DETECTOR_TRACKER", "bytetrack.yaml"),
+    "host": env_str("PS_DETECTOR_HOST", "127.0.0.1"),
+    "port": env_int("PS_DETECTOR_PORT", 8765),
+    "calibration_dir": _path(env_str("PS_CALIBRATION_DIR", "calibration")),
+}
+if not 0 < DETECTOR["conf"] < 1:
+    raise ImproperlyConfigured("PS_DETECTOR_CONF harus di antara 0 dan 1.")
+if DETECTOR["imgsz"] < 32 or DETECTOR["fps"] <= 0:
+    raise ImproperlyConfigured("PS_DETECTOR_IMGSZ minimal 32 dan PS_DETECTOR_FPS harus > 0.")
+if not 1 <= DETECTOR["port"] <= 65535:
+    raise ImproperlyConfigured("PS_DETECTOR_PORT harus 1-65535.")
+for _cam in CAMERAS:
+    _cam["detect"] = _cam.get("detect", DETECT_DEFAULT) and _cam["mode"] != "demo"
+    if _cam["detect"]:
+        _src = _cam.get("detect_url") or _cam.get("rtsp_url") or _cam.get("url")
+        if not _src:
+            raise ImproperlyConfigured(
+                f'Kamera {_cam["id"]!r}: detect aktif tetapi tidak ada sumber video (isi PS_DETECT_URL atau PS_RTSP_URL).'
+            )
+        _cam["detect_source"] = _src
 
 # Folder keluaran HLS (hasil relay RTSP atau ffmpeg/MediaMTX eksternal), disajikan di /hls/.
 HLS_ROOT = _path(env_str("PS_HLS_ROOT", "hls"))
