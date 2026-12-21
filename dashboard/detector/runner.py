@@ -53,6 +53,8 @@ class CameraWorker(threading.Thread):
 
     def stop(self):
         self.stop_event.set()
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join(timeout=5)   # hentikan pembaca dulu, baru tutup capture
         self.capture.stop()
 
     def frame(self, since=None):

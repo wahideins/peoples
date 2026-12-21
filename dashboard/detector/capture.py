@@ -89,8 +89,9 @@ class Capture:
                 if self.is_file:
                     time.sleep(0.04)
             self.connected = False
-            cap.release()
-            self._cap = None
+            with self._lock:  # lepas di bawah kunci agar read() tidak memakai capture yang sudah ditutup
+                self._cap = None
+                cap.release()
             if not self._stop.is_set():
                 self._stop.wait(self.backoff[0])
 
@@ -100,5 +101,8 @@ class Capture:
             cap, seq, t = self._cap, self._seq, self._t
             if cap is None or seq == last_seq or seq == 0:
                 return None
-            ok, frame = cap.retrieve()
+            try:
+                ok, frame = cap.retrieve()
+            except Exception:  # cv2.error saat stream baru putus/ditutup
+                return None
         return (frame, t, seq) if ok and frame is not None else None

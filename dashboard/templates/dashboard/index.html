@@ -3,20 +3,15 @@
 
 {% block title %}PeopleSense · Analitik Pengunjung{% endblock %}
 
-{% block head_extra %}
-<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
-{% endblock %}
-
 {% block body %}
 <div id="app"
-     data-url-live="{% url 'dashboard:api_live' %}"
-     data-url-live-config="{% url 'dashboard:api_live_config' %}"
      data-url-summary="{% url 'dashboard:api_summary' %}"
      data-url-traffic="{% url 'dashboard:api_traffic' %}"
      data-url-demographics="{% url 'dashboard:api_demographics' %}"
      data-url-queue="{% url 'dashboard:api_queue' %}"
      data-url-dwell="{% url 'dashboard:api_dwell' %}"
-     data-url-heatmap="{% url 'dashboard:api_heatmap' %}">
+     data-url-heatmap="{% url 'dashboard:api_heatmap' %}"
+     data-url-camera-status="{% url 'dashboard:camera_status' %}">
 
   {% include "dashboard/partials/_header.html" %}
 
@@ -25,10 +20,11 @@
       Pustaka grafik (Chart.js) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.
     </p>
 
+    {% include "dashboard/partials/_camera.html" %}
+
     {% include "dashboard/partials/_kpi.html" %}
 
     <div class="grid">
-      {% include "dashboard/partials/_live.html" %}
       {% include "dashboard/partials/_traffic.html" %}
       {% include "dashboard/partials/_demographics.html" %}
       {% include "dashboard/partials/_queue.html" %}
@@ -49,12 +45,6 @@
   <script src="{% static 'dashboard/js/api.js' %}"></script>
   <script src="{% static 'dashboard/js/charts.js' %}"></script>
   <script src="{% static 'dashboard/js/heatmap.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/buffer.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/player.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/scene.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/overlay.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/panel.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/calibrate.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/controller.js' %}"></script>
   <script src="{% static 'dashboard/js/main.js' %}"></script>
+  <script src="{% static 'dashboard/js/camera.js' %}"></script>
 {% endblock %}

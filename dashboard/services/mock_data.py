@@ -164,7 +164,6 @@ def dwell(now=None):
 AGE_BUCKETS = ["0–12", "13–17", "18–24", "25–34", "35–44", "45–54", "55+"]
 _AGE_W_MALE = [0.04, 0.06, 0.17, 0.24, 0.20, 0.15, 0.14]
 _AGE_W_FEMALE = [0.05, 0.07, 0.19, 0.27, 0.19, 0.13, 0.10]
-AGE_WEIGHTS = {"pria": _AGE_W_MALE, "wanita": _AGE_W_FEMALE}  # dipakai juga oleh live_sim
 
 
 def demographics(period="today", now=None):
