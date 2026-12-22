@@ -11,10 +11,11 @@ import time
 from django.conf import settings
 
 from ..detector.calibration import CalibrationStore
-from . import detector_client, live_sim
+from ..detector.manager import get_detection_manager
+from . import live_sim
 
-NO_BACKEND_MESSAGE = ("Deteksi nonaktif untuk kamera ini. Set PS_DETECT=true di .env dan jalankan "
-                      "python manage.py run_detector. Video tampil tanpa kotak deteksi.")
+NO_BACKEND_MESSAGE = ("Deteksi nonaktif untuk kamera ini. Set PS_DETECT=true di .env (hanya untuk mode rtsp) "
+                      "lalu jalankan ulang server. Video tampil tanpa kotak deteksi.")
 
 
 def get_config(camera):
@@ -40,7 +41,8 @@ def get_frame(camera, since=None):
         return live_sim.snapshot(since=since)
 
     if camera.get("detect"):
-        return detector_client.fetch_frame(camera["id"], since)
+        pipeline = get_detection_manager().ensure(camera)  # sudah berjalan bila autostart/stream aktif
+        return pipeline.frame(since)
     return {
         "ts": round(time.time(), 3),
         "source": "none",

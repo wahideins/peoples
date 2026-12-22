@@ -11,6 +11,7 @@ Dashboard Django (tahap front-end saja) untuk analitik berbasis kamera. Data saa
 | Panjang antrean & waktu tunggu | Kartu per lajur + riwayat 30 menit | `/api/queue/` |
 | Dwell time per zona | Grafik + tabel (rata-rata, median, P90) | `/api/dwell/` |
 | Heatmap pergerakan lantai | Canvas di atas denah zona | `/api/heatmap/` |
+| Video langsung + hasil deteksi | Panel paling atas: kotak, ID, jejak, zona, garis hitung, tabel dan feed kejadian | `/api/live/config/`, `/api/live/`, `/cameras/<id>/stream.mjpg`, `/hls/` |
 
 Pemilih periode "Hari ini / 7 hari" mengirim `?period=today|7d`. KPI, antrean, dan heatmap diperbarui tiap 5 detik; grafik lain tiap 30 detik.
 
@@ -19,33 +20,223 @@ Pemilih periode "Hari ini / 7 hari" mengirim `?period=today|7d`. KPI, antrean, d
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-# Windows: copy .env.example .env  |  Linux/macOS: cp .env.example .env
+cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .env
+# isi DJANGO_SECRET_KEY di .env: python -c "import secrets; print(secrets.token_urlsafe(50))"
 python manage.py runserver
 ```
 
-Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet.
+## Konfigurasi (.env)
 
+Semua pengaturan per-lingkungan di `config/settings.py` dibaca dari `.env` (contoh lengkap dengan komentar: `.env.example`). Pemuatnya ada di `config/env.py` dan tidak butuh paket tambahan.
 
-## Konfigurasi melalui `.env`
+| Variabel | Fungsi | Default |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | kunci rahasia, **wajib** | – |
+| `DJANGO_DEBUG` | `true`/`false` | `false` |
+| `DJANGO_ALLOWED_HOSTS` | daftar host, dipisah koma | kosong |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | origin HTTPS/tunnel, dipisah koma | kosong |
+| `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | database | SQLite `db.sqlite3` |
+| `DJANGO_LANGUAGE_CODE`, `DJANGO_TIME_ZONE`, `DJANGO_USE_I18N`, `DJANGO_USE_TZ` | lokal | `id`, `Asia/Jakarta`, `true`, `true` |
+| `DJANGO_STATIC_URL` | URL file statis | `static/` |
+| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL`, `PS_RTSP_URL` | satu kamera; mode `demo`/`rtsp`/`hls`/`mjpeg` (`PS_RTSP_URL` untuk rtsp, `PS_STREAM_URL` untuk hls/mjpeg) | demo |
+| `PS_CAMERAS` | banyak kamera (campur mode bebas), satu baris JSON; menggantikan empat variabel di atas | – |
+| `PS_RTSP_TRANSPORT` | `tcp` atau `udp` (mode rtsp) | `tcp` |
+| `PS_STREAM_MAX_WIDTH`, `PS_STREAM_JPEG_QUALITY`, `PS_STREAM_MAX_FPS` | ukuran/kualitas/laju MJPEG ke browser (mode rtsp) | `1280`, `80`, `15` |
+| `PS_STREAM_IDLE_SECONDS` | pembaca RTSP berhenti bila tak ada penonton sekian detik (kamera berdeteksi tidak pernah berhenti) | `20` |
+| `PS_HLS_ROOT` | folder berkas HLS yang disajikan di `/hls/` (mode `hls` dari gateway eksternal) | `hls` |
 
-Seluruh pengaturan Django pada `config/settings.py` dibaca dari `.env`. Salin `.env.example` menjadi `.env`, lalu ubah nilai yang diperlukan. Jangan unggah `.env` ke Git karena dapat berisi secret key dan kata sandi. Untuk daftar aplikasi, middleware, template, atau database kompleks tersedia variabel JSON `DJANGO_INSTALLED_APPS`, `DJANGO_MIDDLEWARE`, `DJANGO_TEMPLATES`, dan `DJANGO_DATABASES`.
+Variabel yang sudah diset di lingkungan proses (mis. `$env:DJANGO_DEBUG="false"`) menimpa isi `.env`. Nilai salah (boolean tidak valid, JSON rusak, `DJANGO_SECRET_KEY` kosong) langsung menghasilkan pesan galat yang jelas saat server dimulai. Struktur aplikasi (`INSTALLED_APPS`, `MIDDLEWARE`, `TEMPLATES`, dst.) tetap di kode. Di Windows, sunting `.env` dengan editor teks, jangan dengan `echo >` di PowerShell (menghasilkan UTF-16).
+
+Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet. Panel video langsung langsung berjalan dalam mode demo tanpa kamera.
 
 ## Struktur
 
 ```
 peoplesense/
 ├── manage.py
-├── config/                      # settings, urls, wsgi
+├── .env.example                 # salin menjadi .env (tidak di-commit)
+├── config/                      # settings (dibaca dari .env), env.py (pemuat), urls, wsgi
 └── dashboard/
     ├── urls.py  views.py        # halaman + endpoint JSON
-    ├── services/mock_data.py    # data simulasi (ganti dengan data nyata nanti)
+    ├── live_views.py            # konfigurasi kamera, deteksi live, video MJPEG, penyaji berkas HLS
+    ├── services/
+    │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
+    │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
+    │   └── detections.py        # memilih sumber deteksi (demo / pipeline model)
+    ├── streaming/               # pembaca RTSP (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
+    ├── detector/                # pipeline.py (thread deteksi + gambar kotak), manager.py, model.py (YOLO), analytics.py, calibration.py
+    ├── runtime.py               # menyambungkan stream + deteksi; autostart saat server hidup
+    ├── management/commands/check_detector.py
     ├── templates/dashboard/
     │   ├── base.html  index.html
-    │   └── partials/            # _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
+    │   └── partials/            # _live, _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
     └── static/dashboard/
-        ├── css/dashboard.css
-        └── js/                  # api.js, charts.js, heatmap.js, main.js
+        ├── css/                 # dashboard.css, live.css
+        └── js/
+            ├── api.js  charts.js  heatmap.js  main.js
+            └── live/            # buffer, player, scene, overlay, panel, calibrate, controller
+hls/                             # berkas HLS dari gateway eksternal, disajikan di /hls/
+calibration/                     # <id-kamera>.json: garis hitung & zona
+tests/                           # tes pipeline deteksi dan streaming
 ```
+
+## Video langsung & hasil deteksi
+
+Panel ini mendukung empat mode sumber video, diatur per kamera di `.env`. Semuanya bisa dicampur dalam satu dashboard lewat `PS_CAMERAS`; pemilih kamera muncul otomatis bila ada lebih dari satu.
+
+| Mode | Isi | Keterangan |
+|---|---|---|
+| `rtsp` | `rtsp://…` dari kamera | server membaca RTSP dengan OpenCV dan mengirimkannya ke browser sebagai MJPEG; kotak deteksi digambar di frame; lihat bagian di bawah |
+| `hls` | alamat `.m3u8` yang sudah ada | mis. dari MediaMTX/go2rtc atau ffmpeg yang Anda jalankan sendiri; pemutar hls.js dimuat dari CDN hanya di mode HLS (Safari memutar HLS secara native) |
+| `mjpeg` | alamat stream MJPEG | latensi rendah, tetapi boros bandwidth |
+| `demo` | adegan simulasi di kanvas + deteksi simulasi | langsung jalan tanpa kamera; lengkap dengan kotak, ID, jejak, hitungan masuk/keluar |
+
+### Kamera RTSP
+
+Browser **tidak bisa memutar RTSP**, jadi untuk mode `rtsp` Django sendiri membaca stream dengan OpenCV (thread per kamera), menyandikan tiap frame menjadi JPEG, dan mengirimkannya sebagai MJPEG ke `<img>` (`/cameras/<id>/stream.mjpg`). Tanpa ffmpeg terpisah. Cukup isi `.env`:
+
+```
+PS_STREAM_MODE=rtsp
+PS_RTSP_URL=rtsp://USER:PASSWORD@192.168.1.10:554/stream1
+```
+
+Karakter khusus di kata sandi harus di-URL-encode (`@` → `%40`, `#` → `%23`). Path stream RTSP berbeda tiap merek (mis. `/stream1`, `/Streaming/Channels/101`, `/cam/realmonitor?channel=1&subtype=0`); cek di manual kamera, atau uji dulu di VLC. Pasang dependensi dengan `pip install -r requirements.txt` (OpenCV ikut terpasang).
+
+Cara kerjanya (sama dengan TrafficSense):
+- Pembaca dimulai saat ada yang menonton dan dihentikan `PS_STREAM_IDLE_SECONDS` setelah penonton terakhir pergi. Kamera yang berdeteksi dinyalakan sejak `runserver` mulai dan tidak pernah berhenti, supaya penghitungan tidak bergantung pada ada-tidaknya penonton.
+- Bila stream putus, pembaca menyambung ulang otomatis dengan jeda bertambah (2 detik sampai 30 detik). Selama itu browser menerima gambar "Menghubungkan ke kamera…".
+- Audio kamera diabaikan (tidak dipakai, dan sering memicu peringatan "Error parsing AU header").
+- URL RTSP dan kata sandi hanya dipakai server: tidak dikirim ke browser dan tidak ada di pesan status. Browser hanya menerima `/cameras/<id>/stream.mjpg`.
+- Frame lebih lebar dari `PS_STREAM_MAX_WIDTH` diperkecil, dan pengiriman dibatasi `PS_STREAM_MAX_FPS`; pembacaan dari kamera tetap penuh. Bila bandwidth ke browser terbatas, turunkan keduanya.
+- Satu penonton memakai satu thread server. Dengan beberapa worker (gunicorn dst.), tiap worker membuka pembacanya sendiri.
+
+Keamanan: `/cameras/…`, `/hls/` dan `/api/live/` belum memakai login. Selama dipakai di jaringan lokal tidak masalah, tetapi tambahkan autentikasi sebelum dashboard dibuka ke luar (tunnel/internet), karena siapa pun yang bisa membuka alamatnya bisa melihat video kamera.
+
+`id` kamera hanya boleh huruf, angka, `_` dan `-`.
+
+### Memakai ffmpeg/gateway sendiri (mode `hls`)
+
+Jika Anda lebih suka mengelola konversi sendiri (atau memakai MediaMTX/go2rtc), jalankan ffmpeg secara manual (satu baris), kamera H.264:
+
+```
+ffmpeg -rtsp_transport tcp -i "rtsp://USER:PASS@192.168.1.10:554/stream1" -c:v copy -an -f hls -hls_time 1 -hls_list_size 6 -hls_flags delete_segments+program_date_time hls/cam1/index.m3u8
+```
+
+Buat folder `hls/cam1` dulu. Untuk kamera H.265 ganti `-c:v copy` dengan `-c:v libx264 -preset veryfast -tune zerolatency -g 25 -sc_threshold 0`. Lalu isi `.env`:
+
+```
+PS_STREAM_MODE=hls
+PS_STREAM_URL=/hls/cam1/index.m3u8
+```
+
+Banyak kamera dengan mode campuran (satu baris JSON, diberi kutip tunggal):
+
+```
+PS_CAMERAS='[{"id":"cam1","name":"Pintu Utama","mode":"rtsp","rtsp_url":"rtsp://USER:PASSWORD@192.168.1.10:554/stream1"},{"id":"cam2","name":"Area Kasir","mode":"mjpeg","url":"http://192.168.1.50:8081/video"},{"id":"cam3","name":"Gudang","mode":"hls","url":"/hls/cam3/index.m3u8"}]'
+```
+
+`id` kamera hanya boleh huruf, angka, `_` dan `-` .
+
+### Sinkronisasi overlay dengan video
+
+- **Kamera `rtsp` berdeteksi:** kotak, zona, dan garis digambar server langsung di frame sebelum dikirim, jadi selalu menempel pada orang di gambar dan tidak ada yang perlu disetel (slider tunda dan kotak lapisan disembunyikan). Browser hanya menampilkan tabel, hitungan, dan feed kejadian.
+- **Mode `hls`/`mjpeg`/`demo`:** HLS tertunda beberapa detik, sedangkan hasil deteksi tiba lebih cepat. Front-end menyimpan frame deteksi dan menggambar overlay untuk waktu `sekarang - tunda`, dengan interpolasi di antara frame. Pada mode `hls`/`mjpeg` ada slider **Tunda overlay**; geser sampai kotak menempel pada orang di video (tombol **Auto** mengisi dari latensi hls.js). Nilainya diingat per kamera. Kejadian masuk/keluar di feed juga ditahan sampai waktunya.
+
+### Status kamera nyata
+
+Kamera `rtsp` tanpa `PS_DETECT=true`, serta kamera `hls`/`mjpeg`, hanya menampilkan video dan pesan "Deteksi nonaktif untuk kamera ini". Kotak palsu sengaja **tidak** digambar di atas video asli.
+
+### Kontrak data live
+
+`GET /api/live/config/?camera=<id>` (sekali saat memuat):
+
+```json
+{
+  "cameras": [{"id": "cam1", "name": "Pintu Utama", "mode": "rtsp"}],
+  "camera":  {"id": "cam1", "name": "Pintu Utama", "mode": "rtsp", "playback": "mjpeg", "url": "/cameras/cam1/stream.mjpg", "annotated": true},
+  "frame": {"w": 1280, "h": 720},
+  "poll_ms": 250,
+  "floor": [[x, y], [x, y], [x, y], [x, y]],
+  "zones": [{"id": "retail", "name": "Area Retail", "polygon": [[x, y], ...]}],
+  "line": {"p1": [x, y], "p2": [x, y], "label": "Garis hitung pintu", "in_direction": "up"}
+}
+```
+
+`GET /api/live/?camera=<id>&since=<epoch>` (polling tiap `poll_ms`):
+
+```json
+{
+  "ts": 1797563363.613,
+  "source": "demo",
+  "simulated": true,
+  "stream": {"state": "running", "error": null},
+  "fps": 25, "inference_ms": 37,
+  "message": null,
+  "detections": [{
+    "id": 659, "bbox": [0.6047, 0.5659, 0.0623, 0.2771], "conf": 0.9,
+    "gender": "pria", "age": "25–34", "zone": "checkout", "zone_name": "Kasir",
+    "dwell_s": 10.0, "state": "moving"
+  }],
+  "events": [{"key": "360000055:in", "t": 1797563360.2, "type": "in", "id": 55, "gender": "pria", "age": "25–34"}]
+}
+```
+
+- `camera.playback` adalah cara browser memutar video (`hls`, `mjpeg`, `demo`); untuk mode `rtsp` selalu `mjpeg` (`annotated: true` bila kotak digambar server). `stream` hanya ada untuk kamera `rtsp`: `state` bernilai `starting`, `running`, `error` (dengan teks di `error`), atau `stopped`.
+- Semua koordinat dinormalisasi 0–1 terhadap frame; `bbox` = `[x, y, lebar, tinggi]` dari sudut kiri-atas. `floor` hanya dipakai adegan demo; untuk kamera nyata boleh `null`.
+- `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`, atau `null` bila tidak diketahui (juga `age`). `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
+- `ts` dan `t` dalam epoch detik pada jam yang sama. `events` berisi kejadian dengan `since < t <= ts`; `key` harus unik agar tidak terhitung dua kali.
+- Polling 4 kali per detik cukup untuk satu atau dua kamera. Untuk skala lebih besar, ganti ke WebSocket/SSE; cukup ubah `poll()` di `js/live/controller.js`.
+
+## Model deteksi (YOLO + tracking)
+
+Deteksi berjalan **di dalam proses Django**, seperti TrafficSense: pembaca RTSP menawarkan tiap frame ke pipeline deteksi
+(thread terpisah) lewat `on_frame`. Pipeline hanya menerima frame bila sudah waktunya (`PS_DETECTOR_FPS`) dan modelnya tidak
+sedang sibuk; frame lain dibuang, sehingga model yang lambat tidak menumpuk antrean dan tidak memperlambat video. Hasilnya
+(YOLO, kelas *person*, + ByteTrack, lalu hitung garis masuk/keluar, zona, dwell) digambar langsung di frame video dan dikirim
+juga lewat `/api/live/` untuk tabel dan feed kejadian. Mode video lain (demo/hls/mjpeg) tidak berubah.
+
+**Langkah:**
+
+1. `pip install -r requirements-detector.txt` (memasang `ultralytics`, yang menarik PyTorch; unduhan besar).
+2. Di `.env`: `PS_STREAM_MODE=rtsp`, `PS_RTSP_URL=...`, dan `PS_DETECT=true`. Video yang dilihat dan yang dianalisis adalah stream yang sama;
+   bila CPU lemah, pakai sub-stream (Hikvision: channel 102/1502) di `PS_RTSP_URL`.
+3. Uji tanpa server: `python manage.py check_detector` (memuat model, membuka stream, mengukur ms/frame).
+4. Jalankan `python manage.py runserver` (cukup satu proses). Kamera berdeteksi menyala sejak server mulai; model dimuat di latar
+   belakang, jadi dashboard menampilkan "Memuat model deteksi…" beberapa detik. Pakai `--noreload` bila tidak sedang mengubah kode
+   (autoreload memuat ulang model dan mengulang ID pelacak dari nol).
+5. Di dashboard klik **Kalibrasi garis**: klik dua ujung garis (mis. di pintu), lalu satu titik di sisi *dalam*. Salin JSON ke
+   `calibration/<id-kamera>.json`. Kalibrasi dimuat ulang otomatis (~2 detik); tanpa menjalankan ulang.
+
+Contoh `calibration/cam1.json` (zona ditulis manual, koordinat 0-1 dari kiri-atas):
+
+```json
+{
+  "line": {"p1": [0.10, 0.55], "p2": [0.90, 0.55], "inside": [0.50, 0.90], "label": "Pintu"},
+  "zones": [{"id": "kasir", "name": "Kasir", "polygon": [[0.1,0.1],[0.4,0.1],[0.4,0.4],[0.1,0.4]]}]
+}
+```
+
+Pengaturan (`.env`): `PS_DETECT`, `PS_DETECTOR_MODEL` (default `yolo11n.pt`, diunduh otomatis; `.onnx`/folder OpenVINO juga bisa),
+`PS_DETECTOR_DEVICE` (kosong = otomatis; `cpu`; `0` hanya bila PyTorch versi CUDA terpasang), `PS_DETECTOR_CONF`,
+`PS_DETECTOR_IMGSZ`, `PS_DETECTOR_FPS`, `PS_DETECTOR_TRACKER`, `PS_CALIBRATION_DIR`. Per kamera di `PS_CAMERAS`: `"detect": true`
+(hanya mode `rtsp`).
+
+**Cara hitung masuk/keluar:** titik kaki (tengah-bawah kotak) dibandingkan dengan sisi garis; satu orang dihitung bila melewati
+garis **dan** melampaui zona mati ±1,5% frame (meredam kotak yang bergoyang). Pada CPU i5-6200U, mulailah dengan `yolo11n`,
+`PS_DETECTOR_IMGSZ=480`-`640`, `PS_DETECTOR_FPS=3`-`5`, lalu lihat angka *ms* di pojok kanan atas video dan sesuaikan; angka itu
+nyata, bukan perkiraan. GT 1030 (2 GB) bisa dipakai lewat PyTorch CUDA (`PS_DETECTOR_DEVICE=0`) tetapi manfaatnya kecil dibanding
+ongkos pemasangannya; ekspor OpenVINO untuk CPU Intel sering lebih praktis.
+
+**Batas yang perlu diketahui:**
+
+- Orang yang *pertama kali* terdeteksi sudah di seberang garis tidak dihitung; ID bisa tertukar saat orang saling menutupi, sehingga hitungan bisa meleset. Validasi dengan hitung manual beberapa menit sebelum dipercaya.
+- Gender dan usia **belum** diisi model (tampil "Orang"/"Tidak diketahui"). Itu butuh model terpisah dan lebih sensitif secara akurasi dan privasi (UU PDP). Kartu KPI, antrean, dwell, dan heatmap di bagian atas dashboard masih data contoh.
+- Lisensi: Ultralytics YOLO berlisensi AGPL-3.0 (atau lisensi komersial). Perhatikan bila produk dijual/di-host untuk pihak lain.
+- `/cameras/…`, `/api/live/` dan `/hls/` masih **tanpa login**; tambahkan autentikasi sebelum dibuka di luar LAN.
+- Deteksi ikut menumpang proses web, jadi cocok untuk satu mesin/pengembangan. Di produksi dengan banyak worker, tiap worker memuat model dan membuka kamera sendiri; pisahkan ke layanan tersendiri bila itu masalah.
+- Belum diuji di sini dengan YOLO dan kamera sungguhan (hanya model/capture tiruan, berkas video, dan browser). Jalankan `check_detector` di mesin Anda.
+
+Tes: `python -m unittest tests.test_detector -v`.
 
 ## Menyambung ke backend nyata
 
@@ -57,14 +248,3 @@ peoplesense/
 ## Catatan privasi
 
 Estimasi gender/usia bersifat perkiraan agregat dan bisa keliru. Simpan hanya angka agregat (bukan wajah atau identitas), beri pemberitahuan di lokasi, dan pastikan sesuai UU PDP serta kebijakan internal.
-
-## Tampilan kamera langsung di dashboard (Milestone 2.2)
-
-Dashboard sekarang menyediakan video MJPEG di bagian atas halaman, lengkap dengan kotak deteksi, ID tracking, status kamera, jumlah orang terpantau, FPS, dan latensi.
-
-1. Pastikan dependensi terpasang: `pip install -r requirements.txt` dan `pip install -r requirements-vision.txt`.
-2. Isi `PS_RTSP_URL` pada `.env` dengan alamat RTSP kamera yang benar. Untuk uji video lokal, gunakan `PS_SOURCE=file` dan isi `PS_VIDEO_FILE`.
-3. Jalankan Django dari folder proyek: `python manage.py runserver`, lalu buka dashboard.
-4. Dashboard memulai proses kamera saat halaman dibuka. Tidak perlu menjalankan `python -m vision.runner` bersamaan karena keduanya akan membuka sumber kamera masing-masing.
-
-Catatan: worker kamera berjalan di dalam proses Django dan menyimpan frame terbaru untuk dikirim ke browser. Untuk tahap ini gunakan satu proses/worker Django (misalnya `runserver` atau satu worker aplikasi); konfigurasi multi-worker memerlukan pemisahan layanan kamera agar tidak membuka kamera berulang kali. Data analitik dashboard lainnya masih memakai data simulasi.

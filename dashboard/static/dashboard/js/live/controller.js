@@ -27,6 +27,7 @@
   };
 
   const flags = Object.assign({ boxes: true, labels: true, trails: true, zones: true, line: true }, store.get('ps.live.flags', {}));
+  let streamState = null; // state pembaca RTSP di server (starting|running|error|stopped)
   const notes = { stream: null, player: null, detect: null, poll: null };
 
   let cfg = null, cam = null, pollToken = 0, lastEventTs = null, fails = 0, playerStatus = 'connecting';
@@ -49,7 +50,14 @@
     box.dataset.tone = notes.stream || (notes.player && notes.playerTone === 'error') ? 'error' : 'warn';
   }
 
+  // Kamera rtsp: status LIVE mengikuti pembaca RTSP di server (gambar "menghubungkan" juga tampil di <img>).
   function badgeForPlayer() {
+    if (cam && cam.mode === 'rtsp' && streamState) {
+      if (streamState === 'running') setBadge('live', 'LIVE');
+      else if (streamState === 'error' || streamState === 'stopped') setBadge('error', 'Offline');
+      else setBadge('connecting', 'Menghubungkan');
+      return;
+    }
     if (playerStatus === 'live') setBadge(cam.mode === 'demo' ? 'demo' : 'live', cam.mode === 'demo' ? 'DEMO' : 'LIVE');
     else if (playerStatus === 'connecting') setBadge('connecting', 'Menghubungkan');
     else setBadge('error', 'Offline');
@@ -101,10 +109,10 @@
           ? 'Belum ada garis hitung: klik "Kalibrasi garis" lalu simpan hasilnya agar masuk/keluar bisa dihitung.' : null);
 
       // Status relay RTSP -> HLS di server (hanya ada untuk kamera bermode rtsp).
-      const hadStreamError = !!notes.stream;
+      const prevState = streamState;
+      streamState = frame.stream ? frame.stream.state : null;
       notes.stream = frame.stream && frame.stream.state === 'error' ? frame.stream.error : null;
-      if (notes.stream && !hadStreamError) setBadge('error', 'Offline');
-      else if (!notes.stream && hadStreamError) badgeForPlayer();
+      if (streamState !== prevState) badgeForPlayer();
     } catch (err) {
       fails++;
       if (fails >= 3) notes.poll = 'Koneksi ke server deteksi terputus. Mencoba lagi…';
@@ -149,14 +157,18 @@
 
     octx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
     octx.clearRect(0, 0, size.w, size.h);
-    octx.save();
-    octx.translate(view.x, view.y);
-    L.overlay.render(octx, view, {
-      cfg, flags, persons,
-      trails: flags.boxes && flags.trails ? buffer.trails(t, TRAIL_SPAN) : null,
-      selectedId: L.panel.selected(),
-    });
-    octx.restore();
+    // Video beranotasi: server sudah menggambar kotak/zona/garis di frame, jadi kanvas hanya dipakai saat kalibrasi.
+    const annotated = !!cam.annotated;
+    if (!annotated || L.calibrate.active()) {
+      octx.save();
+      octx.translate(view.x, view.y);
+      L.overlay.render(octx, view, {
+        cfg, flags: annotated ? { line: true } : flags, persons: annotated ? [] : persons,
+        trails: !annotated && flags.boxes && flags.trails ? buffer.trails(t, TRAIL_SPAN) : null,
+        selectedId: L.panel.selected(),
+      });
+      octx.restore();
+    }
 
     if (now - lastUi >= UI_EVERY_MS) { lastUi = now; uiTick(t, persons); }
   }
@@ -169,6 +181,7 @@
     L.panel.reset();
     lastEventTs = null;
     fails = 0;
+    streamState = null;
     Object.assign(notes, { stream: null, player: null, detect: null, poll: null });
     playerStatus = 'connecting';
     setBadge('connecting', 'Menghubungkan');
@@ -209,7 +222,9 @@
     delay = Number(store.get('ps.live.delay.' + cam.id, 0)) || 0;
     $('lv-delay').value = delay;
     showDelay();
-    $('lv-sync').hidden = cam.mode === 'demo';
+    // Video beranotasi (kotak sudah di dalam gambar): tak ada overlay browser, jadi tak perlu tunda/lapisan.
+    $('lv-sync').hidden = cam.mode === 'demo' || !!cam.annotated;
+    document.querySelector('.lv__bar').hidden = !!cam.annotated;
     $('lv-delay-auto').hidden = (cam.playback || cam.mode) !== 'hls';
 
     $('lv-calib-btn').hidden = !cfg.calibratable;

@@ -24,8 +24,7 @@ except ImportError:  # shim minimal untuk django.conf.settings & ImproperlyConfi
 
 from dashboard.detector import calibration, geometry  # noqa: E402
 from dashboard.detector.analytics import CameraAnalytics  # noqa: E402
-from dashboard.detector.runner import CameraWorker  # noqa: E402
-from dashboard.detector.server import make_server  # noqa: E402
+from dashboard.detector import pipeline as pl  # noqa: E402
 
 LINE = {"line": {"p1": [0.0, 0.5], "p2": [1.0, 0.5], "inside": [0.5, 0.9]}, "zones": []}  # dalam = bawah
 ZONES = {"line": None, "zones": [{"id": "k", "name": "Kasir", "polygon": [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]]}]}
@@ -120,52 +119,160 @@ class Calib(unittest.TestCase):
         self.assertFalse(geometry.in_polygon((2, 2), [[0, 0], [1, 0], [1, 1], [0, 1]]))
 
 
-class FakeCapture:
-    def __init__(self, src):
-        self.connected, self.error, self.generation, self._n = False, None, 0, 0
-    def start(self):
-        self.connected, self.generation = True, 1
-    def stop(self): pass
-    def read(self, last):
-        self._n += 1
-        time.sleep(0.01)
-        return (object(), time.time(), self._n)
-
-
 class FakeDetector:
+    """Orang berjalan ke sisi dalam: kaki di y = 0.3 + 0.05*i (garis di y=0.5, dalam = bawah)."""
     def __init__(self): self.i = 0; self.resets = 0
     def reset(self): self.resets += 1
     def detect(self, frame):
         self.i += 1
-        y = min(0.3 + 0.05 * self.i, 0.8)       # orang berjalan ke sisi dalam
-        return [person(7, 0.5, y)], 12.3
+        return [person(7, 0.5, min(0.3 + 0.05 * self.i, 0.8))], 12.3
 
 
-class Integrasi(unittest.TestCase):
-    def test_worker_server_klien(self):
+def wait_for(cond, timeout=5.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond(): return True
+        time.sleep(0.02)
+    return False
+
+
+class Pipeline(unittest.TestCase):
+    def make(self, factory=None, fps=100.0):
+        d = tempfile.mkdtemp(); (Path(d) / "cam1.json").write_text(json.dumps(LINE))
+        return pl.DetectionPipeline("cam1", factory or (lambda cfg: FakeDetector()), {"fps": fps, "calibration_dir": d})
+
+    def feed(self, p, n, frame=None):
+        import numpy as np
+        frame = frame if frame is not None else np.zeros((180, 320, 3), np.uint8)
+        for _ in range(n):
+            p.submit(frame); time.sleep(0.03)
+
+    def test_alur_submit_hitung_frame_dan_anotasi(self):
+        import numpy as np
+        p = self.make(); p.start()
+        self.assertTrue(wait_for(lambda: p.status().state == pl.RUNNING))
+        self.feed(p, 12)
+        f = p.frame()
+        self.assertEqual(f["source"], "model"); self.assertFalse(f["simulated"])
+        self.assertEqual(f["totals"]["in"], 1); self.assertEqual(f["inference_ms"], 12.3)
+        self.assertEqual(f["calibration"]["line"]["p1"], [0.0, 0.5]); self.assertEqual(len(f["detections"]), 1)
+        img = np.zeros((360, 640, 3), np.uint8); p.annotate(img)
+        self.assertGreater(int((img.sum(axis=2) > 0).sum()), 500)       # kotak, garis, dan label tergambar
+        p.stop(); self.assertEqual(p.status().state, pl.STOPPED)
+
+    def test_frame_dibuang_bila_sibuk(self):
+        import numpy as np
+        gate = threading.Event(); seen = []
+        class Slow(FakeDetector):
+            def detect(s, frame): seen.append(1); gate.wait(2); return [], 1.0
+        p = self.make(lambda cfg: Slow()); p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+        fr = np.zeros((90, 160, 3), np.uint8)
+        for _ in range(20): p.submit(fr); time.sleep(0.01)
+        gate.set(); time.sleep(0.2); p.stop()
+        self.assertLessEqual(len(seen), 2)                               # antrean tidak menumpuk
+
+    def test_batas_fps_penerimaan(self):
+        import numpy as np
+        p = self.make(fps=2.0); p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+        fr = np.zeros((90, 160, 3), np.uint8)
+        for _ in range(30): p.submit(fr); time.sleep(0.02)               # 0,6 dtk => paling banyak ~2 frame
+        time.sleep(0.2); p.stop()
+        self.assertLessEqual(p.analytics.fps or 0, 3)
+
+    def test_model_tidak_tersedia(self):
+        from dashboard.detector.model import DetectorUnavailable
+        def boom(cfg): raise DetectorUnavailable("Paket 'ultralytics' belum terpasang.")
+        p = self.make(boom); p.start()
+        self.assertTrue(wait_for(lambda: p.status().state == pl.UNAVAILABLE))
+        self.assertIn("ultralytics", p.frame()["message"]); self.assertFalse(p.active)
+        import numpy as np
+        p.submit(np.zeros((9, 9, 3), np.uint8)); p.annotate(np.zeros((9, 9, 3), np.uint8))   # tidak melempar
+
+    def test_reset_tracker_setelah_jeda(self):
+        import numpy as np
+        det = FakeDetector(); clock = [1000.0]
+        d = tempfile.mkdtemp()
+        p = pl.DetectionPipeline("c", lambda cfg: det, {"fps": 100.0, "calibration_dir": d}, clock=lambda: clock[0])
+        p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+        fr = np.zeros((9, 9, 3), np.uint8)
+        p.submit(fr); time.sleep(0.1); clock[0] += 30; time.sleep(0.02); p.submit(fr); time.sleep(0.2); p.stop()
+        self.assertEqual(det.resets, 1)
+
+    def test_kalibrasi_rusak_diberitahukan(self):
+        p = self.make(); p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+        self.feed(p, 3); self.assertIsNotNone(p.calib.get()["line"])     # kalibrasi yang baik terbaca dulu
+        path = Path(p.calib.path); path.write_text("{rusak"); os.utime(path, (time.time() + 9, time.time() + 9))
+        p.calib._checked = 0; self.feed(p, 6)
+        self.assertIn("tidak valid", p.frame()["message"] or ""); self.assertIsNotNone(p.frame()["calibration"]["line"]); p.stop()
+
+
+class Streaming(unittest.TestCase):
+    def video(self, d, n=75):
+        import cv2, numpy as np
+        path = os.path.join(d, "v.avi")
+        vw = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (320, 180))
+        for i in range(n): vw.write(np.full((180, 320, 3), i * 3 % 255, np.uint8))
+        vw.release(); return path
+
+    def test_reader_mjpeg_dan_status(self):
+        try: import cv2  # noqa
+        except ImportError: self.skipTest("opencv tidak ada")
+        from dashboard.streaming import mjpeg
+        from dashboard.streaming.config import StreamConfig
+        from dashboard.streaming.reader import RtspReader, LIVE
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "cam1.json").write_text(json.dumps(LINE))
-            cfg = {"fps": 50.0, "calibration_dir": d}
-            w = CameraWorker({"id": "cam1", "detect_source": "x"}, cfg, FakeCapture, FakeDetector(), log=lambda *_: None)
-            srv = make_server("127.0.0.1", 0, {"cam1": w})
-            port = srv.server_address[1]
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
-            w.start()
-            time.sleep(1.2)
-            from dashboard.services import detector_client  # impor setelah shim
-            sys.modules["django.conf"].settings.DETECTOR = {"host": "127.0.0.1", "port": port}
-            f = detector_client.fetch_frame("cam1")
-            self.assertEqual(f["source"], "model"); self.assertFalse(f["simulated"])
-            self.assertEqual(len(f["detections"]), 1); self.assertEqual(f["totals"]["in"], 1)
-            self.assertEqual(f["inference_ms"], 12.3); self.assertIsNotNone(f["fps"])
-            self.assertEqual(f["calibration"]["line"]["p1"], [0.0, 0.5])
-            self.assertEqual(w.detector.resets, 1)
-            # kamera tak dikenal -> 404 -> klien memberi frame kosong + pesan
-            self.assertIn("run_detector", detector_client.fetch_frame("nope")["message"] or "") if False else None
-            w.stop(); srv.shutdown()
-            sys.modules["django.conf"].settings.DETECTOR = {"host": "127.0.0.1", "port": port}
-            off = detector_client.fetch_frame("cam1")
-            self.assertEqual(off["source"], "none"); self.assertIn("run_detector", off["message"])
+            got = []; ann = []
+            r = RtspReader("c", self.video(d), StreamConfig(max_fps=50.0), on_frame=lambda f: got.append(f.shape), annotate=lambda f: ann.append(1))
+            r.start()
+            self.assertTrue(wait_for(lambda: r.status().state == LIVE and r.latest_jpeg()))
+            self.assertEqual(r.status().width, 320); self.assertTrue(got and ann)
+            it = mjpeg.mjpeg_stream(r); part = next(it)
+            self.assertIn(b"Content-Type: image/jpeg", part); self.assertTrue(part.endswith(b"\r\n"))
+            self.assertEqual(r.idle_seconds(), 0.0)           # sedang ada penonton
+            it.close(); r.stop()
+
+    def test_manager_keep_alive_dan_idle(self):
+        try: import cv2  # noqa
+        except ImportError: self.skipTest("opencv tidak ada")
+        from dashboard.streaming.config import StreamConfig
+        from dashboard.streaming.manager import StreamManager
+        with tempfile.TemporaryDirectory() as d:
+            m = StreamManager(StreamConfig(idle_stop_seconds=0.1), reap_interval=60)
+            v = self.video(d)
+            m.ensure("a", v, keep_alive=True); m.ensure("b", v)
+            time.sleep(0.4)
+            self.assertEqual(m.reap_idle(), ["b"])             # tanpa penonton: berhenti, kecuali yang keep_alive
+            self.assertIsNotNone(m.get("a")); m.shutdown()
+
+    def test_rtsp_gagal_ada_status_error_tanpa_url(self):
+        try: import cv2  # noqa
+        except ImportError: self.skipTest("opencv tidak ada")
+        from dashboard.streaming.config import StreamConfig
+        from dashboard.streaming.reader import RtspReader, ERROR
+        r = RtspReader("c", "rtsp://user:rahasia@127.0.0.1:1/x", StreamConfig(open_timeout_ms=500, retry_min=0.1))
+        r.start()
+        self.assertTrue(wait_for(lambda: r.status().state == ERROR, 10))
+        self.assertNotIn("rahasia", r.status().message); self.assertNotIn("127.0.0.1", r.status().message); r.stop()
+
+    def test_runtime_video_ke_deteksi_ke_gambar(self):
+        """Alur penuh: pembaca video -> on_frame -> pipeline -> anotasi di JPEG yang dikirim."""
+        try: import cv2, numpy as np  # noqa
+        except ImportError: self.skipTest("opencv tidak ada")
+        from dashboard.detector.manager import DetectionManager
+        from dashboard.streaming.config import StreamConfig
+        from dashboard.streaming.manager import StreamManager
+        d = tempfile.mkdtemp(); (Path(d) / "cam1.json").write_text(json.dumps(LINE))
+        dm = DetectionManager({"fps": 25.0, "calibration_dir": d}, detector_factory=lambda cfg: FakeDetector())
+        cam = {"id": "cam1", "detect": True}
+        pipe = dm.ensure(cam); self.assertIs(dm.ensure(cam), pipe); self.assertIsNone(dm.ensure({"id": "x"}))
+        sm = StreamManager(StreamConfig(max_fps=50.0), reap_interval=60)
+        with tempfile.TemporaryDirectory() as vd:
+            reader = sm.ensure("cam1", self.video(vd, 400), on_frame=pipe.submit, annotate=pipe.annotate, keep_alive=pipe.active)
+            self.assertTrue(wait_for(lambda: pipe.frame()["totals"]["in"] >= 1, 10))
+            jpeg = reader.latest_jpeg(); img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+            lines = (np.abs(img.astype(int) - img[0, 0].astype(int)).sum(axis=2) > 120).sum()
+            self.assertGreater(int(lines), 200)               # ada garis/kotak berwarna di atas latar polos
+            sm.shutdown(); dm.shutdown()
 
 
 class ModelAdapter(unittest.TestCase):
@@ -200,32 +307,6 @@ class ModelAdapter(unittest.TestCase):
         with self.assertRaises(DetectorUnavailable) as c:
             YoloTracker({"model": "x"})
         self.assertIn("pip install", str(c.exception)); del sys.modules["ultralytics"]
-
-
-class CaptureFile(unittest.TestCase):
-    def test_baca_berkas_video(self):
-        try:
-            import cv2, numpy as np  # noqa
-        except ImportError:
-            self.skipTest("opencv tidak ada")
-        from dashboard.detector.capture import Capture, mask
-        self.assertNotIn("rahasia", mask("gagal rtsp://u:rahasia@h/x", "rtsp://u:rahasia@h/x"))
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "v.avi")
-            vw = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (320, 180))
-            for i in range(50): vw.write(np.full((180, 320, 3), i * 4, np.uint8))
-            vw.release()
-            c = Capture(path).start()
-            got = None
-            for _ in range(100):
-                got = c.read(0)
-                if got: break
-                time.sleep(0.05)
-            c.stop()
-            self.assertIsNotNone(got); self.assertEqual(got[0].shape, (180, 320, 3)); self.assertTrue(c.generation >= 1)
-        bad = Capture("rtsp://127.0.0.1:1/x", open_timeout_ms=500, backoff=(0.1,)).start()
-        time.sleep(1.5); bad.stop()
-        self.assertFalse(bad.connected); self.assertTrue(bad.error)
 
 
 if __name__ == "__main__":

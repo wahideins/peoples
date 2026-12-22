@@ -4,7 +4,7 @@ Semua endpoint /api/* saat ini membaca data simulasi dari services/mock_data.py.
 Untuk tahap backend: ganti pemanggilan `mock_data.*` dengan query ke database /
 hasil pipeline deteksi (YOLO + tracker), format JSON-nya tidak perlu berubah.
 """
-from django.http import JsonResponse, StreamingHttpResponse
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
@@ -51,22 +51,3 @@ def api_dwell(request):
 @require_GET
 def api_heatmap(request):
     return JsonResponse(mock_data.heatmap(_period(request)))
-
-
-@require_GET
-def camera_stream(request):
-    """MJPEG stream from the shared YOLO + ByteTrack dashboard worker."""
-    from vision.web_stream import camera
-    response = StreamingHttpResponse(
-        camera.frames(), content_type="multipart/x-mixed-replace; boundary=frame"
-    )
-    response["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response["X-Accel-Buffering"] = "no"
-    return response
-
-
-@require_GET
-def camera_status(request):
-    from vision.web_stream import camera
-    camera.start()
-    return JsonResponse(camera.snapshot())

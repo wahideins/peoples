@@ -110,6 +110,11 @@ class CameraAnalytics:
         self.events.append({"key": f"{kind}-{tr.id}-{self._seq}", "t": round(t, 3), "type": kind, "id": tr.id,
                             "gender": None, "age": None, "zone_name": zone_name})
 
+    def overlay(self):
+        """Salinan ringan hasil terakhir untuk menggambar di frame video: (deteksi, waktu frame)."""
+        with self._lock:
+            return list(self.last["detections"]), self.last["ts"]
+
     def snapshot(self, now, since=None):
         with self._lock:
             events = [e for e in self.events if since is None or e["t"] > since]

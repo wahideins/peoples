@@ -1,83 +1,170 @@
-"""Pengaturan Django PeopleSense — seluruh nilai konfigurasi dibaca dari .env."""
-import json
-import os
+"""Pengaturan Django untuk PeopleSense (tahap front-end).
+
+Semua nilai yang bergantung pada lingkungan dibaca dari berkas .env di folder proyek
+(lihat .env.example) atau dari variabel lingkungan proses. Yang tetap di kode hanyalah
+struktur aplikasi (INSTALLED_APPS, MIDDLEWARE, TEMPLATES, dst.), karena itu bukan konfigurasi
+per-lingkungan.
+"""
 from pathlib import Path
-from dotenv import load_dotenv
+
+from django.core.exceptions import ImproperlyConfigured
+
+import re
+
+from .env import env_bool, env_float, env_int, env_json, env_list, env_str, load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
 load_dotenv(BASE_DIR / ".env")
 
 
-def env_bool(name, default=False):
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+def _path(value):
+    """Path relatif dihitung dari folder proyek."""
+    p = Path(value)
+    return p if p.is_absolute() else BASE_DIR / p
 
 
-def env_json(name, default):
-    value = os.getenv(name)
-    if value is None or not value.strip():
-        return default
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{name} harus berisi JSON yang valid: {exc}") from exc
+# --- Inti Django --------------------------------------------------------------
+SECRET_KEY = env_str("DJANGO_SECRET_KEY", required=True)
+DEBUG = env_bool("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", [])
+# Wajib diisi bila diakses lewat domain/tunnel HTTPS, mis. https://dashboard.contoh.com
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", [])
 
-
-# Keamanan dan host
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-ganti-di-env")
-DEBUG = env_bool("DJANGO_DEBUG", True)
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
-
-# Aplikasi dan middleware (JSON array agar bisa diubah tanpa mengedit Python)
-INSTALLED_APPS = env_json("DJANGO_INSTALLED_APPS", [
+INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "dashboard",
-])
-MIDDLEWARE = env_json("DJANGO_MIDDLEWARE", [
+]
+
+MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-])
-ROOT_URLCONF = os.getenv("DJANGO_ROOT_URLCONF", "config.urls")
+]
 
-# Template
-_template_dirs = [str((BASE_DIR / p).resolve()) if not Path(p).is_absolute() else p
-                  for p in os.getenv("DJANGO_TEMPLATE_DIRS", "").split(os.pathsep) if p]
-TEMPLATES = env_json("DJANGO_TEMPLATES", [{
-    "BACKEND": "django.template.backends.django.DjangoTemplates",
-    "DIRS": _template_dirs,
-    "APP_DIRS": True,
-    "OPTIONS": {"context_processors": ["django.template.context_processors.request"]},
-}])
-WSGI_APPLICATION = os.getenv("DJANGO_WSGI_APPLICATION", "config.wsgi.application")
+ROOT_URLCONF = "config.urls"
 
-# Database: SQLite sebagai default; bisa diganti melalui variabel DB_*.
-_db_engine = os.getenv("DB_ENGINE", "django.db.backends.sqlite3")
-_db_name = os.getenv("DB_NAME", "db.sqlite3")
-if _db_engine == "django.db.backends.sqlite3" and not Path(_db_name).is_absolute():
-    _db_name = str(BASE_DIR / _db_name)
-DATABASES = env_json("DJANGO_DATABASES", {
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+# --- Database -----------------------------------------------------------------
+# Tahap ini belum memakai database; konfigurasi disiapkan untuk tahap backend.
+_db_engine = env_str("DB_ENGINE", "django.db.backends.sqlite3")
+_db_name = env_str("DB_NAME", "db.sqlite3")
+DATABASES = {
     "default": {
         "ENGINE": _db_engine,
-        "NAME": _db_name,
-        "USER": os.getenv("DB_USER", ""),
-        "PASSWORD": os.getenv("DB_PASSWORD", ""),
-        "HOST": os.getenv("DB_HOST", ""),
-        "PORT": os.getenv("DB_PORT", ""),
+        "NAME": _path(_db_name) if _db_engine.endswith("sqlite3") else _db_name,
     }
-})
+}
+for _key in ("USER", "PASSWORD", "HOST", "PORT"):
+    _value = env_str("DB_" + _key)
+    if _value is not None:
+        DATABASES["default"][_key] = _value
 
-# Bahasa, waktu, dan format
-LANGUAGE_CODE = os.getenv("DJANGO_LANGUAGE_CODE", "id")
-TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "Asia/Jakarta")
+# --- Internasionalisasi -------------------------------------------------------
+LANGUAGE_CODE = env_str("DJANGO_LANGUAGE_CODE", "id")
+TIME_ZONE = env_str("DJANGO_TIME_ZONE", "Asia/Jakarta")
 USE_I18N = env_bool("DJANGO_USE_I18N", True)
 USE_TZ = env_bool("DJANGO_USE_TZ", True)
 
-# File statis dan model default
-STATIC_URL = os.getenv("DJANGO_STATIC_URL", "static/")
-_static_root = os.getenv("DJANGO_STATIC_ROOT", "")
-STATIC_ROOT = (str((BASE_DIR / _static_root).resolve()) if _static_root and not Path(_static_root).is_absolute() else _static_root) or None
-DEFAULT_AUTO_FIELD = os.getenv("DJANGO_DEFAULT_AUTO_FIELD", "django.db.models.BigAutoField")
+# --- Video langsung -----------------------------------------------------------
+# mode: "demo"  -> adegan simulasi + deteksi simulasi (tanpa kamera)
+#       "rtsp"  -> kamera RTSP; server membaca RTSP (OpenCV) dan menyajikannya ke browser sebagai MJPEG
+#       "hls"   -> stream HLS (.m3u8) yang sudah ada, mis. dari MediaMTX/go2rtc
+#       "mjpeg" -> stream MJPEG (latensi rendah)
+# Browser TIDAK bisa memutar RTSP langsung. Pada mode "rtsp", URL RTSP (beserta kata sandinya)
+# hanya dipakai server dan tidak pernah dikirim ke browser. Bila deteksi aktif, kotak digambar
+# server langsung di frame video.
+# Satu kamera: PS_CAMERA_NAME, PS_STREAM_MODE, PS_STREAM_URL (hls/mjpeg) atau PS_RTSP_URL (rtsp).
+# Banyak kamera: PS_CAMERAS berisi daftar JSON dan menggantikan variabel-variabel di atas.
+CAMERA_MODES = ("demo", "rtsp", "hls", "mjpeg")
+
+_cameras = env_json("PS_CAMERAS")
+if _cameras is None:
+    _cameras = [
+        {
+            "id": "cam1",
+            "name": env_str("PS_CAMERA_NAME", "Kamera Pintu Utama"),
+            "mode": env_str("PS_STREAM_MODE", "demo"),
+            "url": env_str("PS_STREAM_URL", ""),
+            "rtsp_url": env_str("PS_RTSP_URL", ""),
+        }
+    ]
+if not (isinstance(_cameras, list) and _cameras and all(isinstance(c, dict) and "id" in c for c in _cameras)):
+    raise ImproperlyConfigured('PS_CAMERAS harus berupa daftar JSON tidak kosong, tiap elemen berisi "id".')
+
+_seen_ids = set()
+for _cam in _cameras:
+    _cam["id"] = str(_cam["id"])
+    _cam.setdefault("mode", "demo")
+    # id dipakai sebagai nama folder HLS dan bagian URL, jadi dibatasi ke karakter aman.
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", _cam["id"]):
+        raise ImproperlyConfigured(f'id kamera {_cam["id"]!r} tidak valid: gunakan huruf, angka, "_" atau "-" (maks 40).')
+    if _cam["id"] in _seen_ids:
+        raise ImproperlyConfigured(f'id kamera {_cam["id"]!r} dipakai lebih dari sekali.')
+    _seen_ids.add(_cam["id"])
+    if _cam["mode"] not in CAMERA_MODES:
+        raise ImproperlyConfigured(f'Mode kamera {_cam["id"]!r} tidak dikenal: {_cam["mode"]!r} (pilih: {", ".join(CAMERA_MODES)}).')
+    if _cam["mode"] == "rtsp" and not str(_cam.get("rtsp_url", "")).lower().startswith(("rtsp://", "rtsps://")):
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r} bermode rtsp: rtsp_url (PS_RTSP_URL) harus diawali rtsp:// atau rtsps://.')
+CAMERAS = _cameras
+
+# Folder keluaran HLS (mis. dari MediaMTX/ffmpeg eksternal untuk mode "hls"), disajikan di /hls/.
+HLS_ROOT = _path(env_str("PS_HLS_ROOT", "hls"))
+
+# --- Video RTSP -> MJPEG (mode "rtsp") ----------------------------------------------
+# Server membaca stream dengan OpenCV lalu mengirim JPEG ke browser. Pembaca dihentikan bila tak ada
+# penonton selama STREAM_IDLE_SECONDS, kecuali kamera itu berdeteksi (selalu menyala).
+_transport = env_str("PS_RTSP_TRANSPORT", "tcp")  # tcp lebih andal; udp hanya bila jaringan mendukung
+if _transport not in ("tcp", "udp"):
+    raise ImproperlyConfigured("PS_RTSP_TRANSPORT harus tcp atau udp.")
+STREAM = {
+    "transport": _transport,
+    "max_width": env_int("PS_STREAM_MAX_WIDTH", 1280),       # frame lebih lebar diperkecil sebelum dikirim
+    "jpeg_quality": env_int("PS_STREAM_JPEG_QUALITY", 80),
+    "max_fps": env_float("PS_STREAM_MAX_FPS", 15.0),         # batas kirim ke browser (pembacaan tetap penuh)
+    "idle_stop_seconds": env_float("PS_STREAM_IDLE_SECONDS", 20.0),
+}
+if not 1 <= STREAM["jpeg_quality"] <= 100 or STREAM["max_width"] < 160 or STREAM["max_fps"] <= 0:
+    raise ImproperlyConfigured("PS_STREAM_JPEG_QUALITY harus 1-100, PS_STREAM_MAX_WIDTH minimal 160, PS_STREAM_MAX_FPS > 0.")
+
+# --- Model deteksi (berjalan di dalam proses Django, per kamera rtsp) -------------------
+# Frame dari pembaca video ditawarkan ke pipeline deteksi (thread terpisah); hasilnya digambar di video
+# dan dikirim lewat /api/live/. Aktif lewat PS_DETECT=true atau "detect": true di PS_CAMERAS (hanya mode rtsp).
+# Kamera berdeteksi dinyalakan sejak `runserver` mulai.
+DETECT_DEFAULT = env_bool("PS_DETECT", False)
+DETECTOR = {
+    "model": env_str("PS_DETECTOR_MODEL", "yolo11n.pt"),
+    "device": env_str("PS_DETECTOR_DEVICE", ""),          # "" = otomatis, cpu, 0 (GPU NVIDIA; butuh PyTorch CUDA)
+    "conf": env_float("PS_DETECTOR_CONF", 0.35),
+    "imgsz": env_int("PS_DETECTOR_IMGSZ", 640),
+    "fps": env_float("PS_DETECTOR_FPS", 5.0),             # batas frame diproses per detik
+    "tracker": env_str("PS_DETECTOR_TRACKER", "bytetrack.yaml"),
+    "calibration_dir": _path(env_str("PS_CALIBRATION_DIR", "calibration")),
+}
+if not 0 < DETECTOR["conf"] < 1:
+    raise ImproperlyConfigured("PS_DETECTOR_CONF harus di antara 0 dan 1.")
+if DETECTOR["imgsz"] < 32 or DETECTOR["fps"] <= 0:
+    raise ImproperlyConfigured("PS_DETECTOR_IMGSZ minimal 32 dan PS_DETECTOR_FPS harus > 0.")
+for _cam in CAMERAS:
+    if _cam.get("detect") and _cam["mode"] != "rtsp":
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "detect" hanya didukung untuk mode rtsp.')
+    _cam["detect"] = bool(_cam.get("detect", DETECT_DEFAULT)) and _cam["mode"] == "rtsp"
+
+# --- File statis --------------------------------------------------------------
+STATIC_URL = env_str("DJANGO_STATIC_URL", "static/")
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

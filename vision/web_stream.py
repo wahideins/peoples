@@ -96,14 +96,31 @@ class DashboardCamera:
                     for a, b in zip(points, points[1:]):
                         cv2.line(frame, a, b, color, 2)
 
-                lines = ["PeopleSense | Live Camera", f"People tracked: {len(tracks)}",
-                         f"Tracking FPS: {meter.fps:.1f} | Camera FPS: {packet.source_fps:.1f}",
-                         f"Latency: {latency:.1f} ms | Detections: {tracker.last_detection_count}",
-                         f"Recently lost (estimate): {lost} | IDs this session: {len(seen)}"]
+                # Compact translucent diagnostics panel keeps the camera image readable.
+                lines = [
+                    "PEOPLESENSE  |  LIVE CAMERA",
+                    f"Orang terpantau: {len(tracks)}   |   Deteksi: {tracker.last_detection_count}",
+                    f"FPS proses: {meter.fps:.1f}   |   FPS kamera: {packet.source_fps:.1f}",
+                    f"Latensi: {latency:.1f} ms   |   Hilang sementara: {lost}",
+                ]
+                font = cv2.FONT_HERSHEY_SIMPLEX
+                font_scale = 0.52
+                thickness = 1
+                line_gap = 25
+                padding = 13
+                text_sizes = [cv2.getTextSize(line, font, font_scale, thickness)[0] for line in lines]
+                panel_width = min(frame.shape[1] - 20, max(size[0] for size in text_sizes) + padding * 2)
+                panel_height = line_gap * len(lines) + padding
+                panel_x, panel_y = 12, 12
+                overlay = frame.copy()
+                cv2.rectangle(overlay, (panel_x, panel_y),
+                              (panel_x + panel_width, panel_y + panel_height), (12, 20, 32), -1)
+                cv2.addWeighted(overlay, 0.76, frame, 0.24, 0, frame)
                 for i, line in enumerate(lines):
-                    y = 25 + i * 24
-                    cv2.putText(frame, line, (14, y), cv2.FONT_HERSHEY_SIMPLEX, .58, (0, 0, 0), 3, cv2.LINE_AA)
-                    cv2.putText(frame, line, (14, y), cv2.FONT_HERSHEY_SIMPLEX, .58, (255, 255, 255), 1, cv2.LINE_AA)
+                    y = panel_y + padding + 15 + i * line_gap
+                    color = (120, 235, 150) if i == 0 else (245, 248, 252)
+                    cv2.putText(frame, line, (panel_x + padding, y), font, font_scale,
+                                color, thickness, cv2.LINE_AA)
 
                 ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
                 if ok:

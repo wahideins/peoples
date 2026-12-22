@@ -222,25 +222,3 @@ button { font: inherit; color: inherit; }
   .live--ok .live__dot { animation: none; }
   .lane__bar span, .rank__bar span { transition: none; }
 }
-
-/* ---------- Live camera ---------- */
-.camera-card {
-  margin-bottom: 16px; padding: 18px 20px; min-width: 0;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow);
-}
-.camera-card__head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; }
-.camera-card__head h2 { font-size:15px; font-weight:700; }
-.camera-card__head p, .camera-note { margin-top:3px; font-size:12px; color:var(--muted); }
-.camera-status { display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:12px; font-weight:600; white-space:nowrap; }
-.camera-status i { width:8px; height:8px; border-radius:50%; background:var(--cat-3); }
-.camera-status.is-connected i { background:var(--ok); }
-.camera-status.is-error i { background:var(--bad); }
-.camera-screen { position:relative; display:grid; place-items:center; overflow:hidden; min-height:220px; aspect-ratio:16/9; max-height:620px; background:#080d16; border-radius:11px; }
-.camera-screen img { display:block; width:100%; height:100%; object-fit:contain; }
-.camera-placeholder { position:absolute; inset:0; display:grid; place-items:center; padding:20px; text-align:center; color:#cbd5e1; font-size:13px; pointer-events:none; }
-.camera-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:12px; }
-.camera-metrics div { padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
-.camera-metrics span { display:block; color:var(--muted); font-size:11px; }
-.camera-metrics strong { display:block; margin-top:3px; font-size:18px; font-variant-numeric:tabular-nums; }
-@media(max-width:600px) { .camera-card { padding:14px; } .camera-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .camera-screen { min-height:180px; } }
