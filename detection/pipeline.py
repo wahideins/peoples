@@ -10,8 +10,8 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .analytics import CameraAnalytics
-from .calibration import CalibrationStore
+from analytics.analytics import CameraAnalytics
+from analytics.calibration import CalibrationStore
 from .model import DetectorUnavailable
 
 LOG = logging.getLogger(__name__)

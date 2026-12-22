@@ -54,31 +54,19 @@ Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneks
 ```
 peoplesense/
 ├── manage.py
-├── .env.example                 # salin menjadi .env (tidak di-commit)
-├── config/                      # settings (dibaca dari .env), env.py (pemuat), urls, wsgi
-└── dashboard/
-    ├── urls.py  views.py        # halaman + endpoint JSON
-    ├── live_views.py            # konfigurasi kamera, deteksi live, video MJPEG, penyaji berkas HLS
-    ├── services/
-    │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
-    │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
-    │   └── detections.py        # memilih sumber deteksi (demo / pipeline model)
-    ├── streaming/               # pembaca RTSP (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
-    ├── detector/                # pipeline.py (thread deteksi + gambar kotak), manager.py, model.py (YOLO), analytics.py, calibration.py
-    ├── runtime.py               # menyambungkan stream + deteksi; autostart saat server hidup
-    ├── management/commands/check_detector.py
-    ├── templates/dashboard/
-    │   ├── base.html  index.html
-    │   └── partials/            # _live, _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
-    └── static/dashboard/
-        ├── css/                 # dashboard.css, live.css
-        └── js/
-            ├── api.js  charts.js  heatmap.js  main.js
-            └── live/            # buffer, player, scene, overlay, panel, calibrate, controller
-hls/                             # berkas HLS dari gateway eksternal, disajikan di /hls/
-calibration/                     # <id-kamera>.json: garis hitung & zona
-tests/                           # tes pipeline deteksi dan streaming
+├── config/        # settings (dibaca dari .env), env.py, urls, wsgi
+├── camera/        # baca RTSP (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
+├── detection/     # model.py (YOLO), pipeline.py (thread deteksi), manager.py
+├── analytics/     # garis masuk/keluar, zona, dwell, kalibrasi (hanya stdlib)
+├── dashboard/     # web: views, live_views, runtime, services, templates, static
+├── weights/       # berkas model
+├── calibration/   # <id-kamera>.json: garis hitung & zona
+├── hls/           # berkas HLS dari gateway eksternal
+└── tests/
 ```
+
+Arah dependensi: `dashboard` memakai `camera` dan `detection`; `detection` memakai `analytics`.
+`camera` dan `analytics` tidak bergantung pada paket lain di proyek ini.
 
 ## Video langsung & hasil deteksi
 

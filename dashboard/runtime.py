@@ -6,8 +6,8 @@ import logging
 
 from django.conf import settings
 
-from .detector.manager import get_detection_manager
-from .streaming import get_manager
+from detection.manager import get_detection_manager
+from camera import get_manager
 
 LOG = logging.getLogger(__name__)
 

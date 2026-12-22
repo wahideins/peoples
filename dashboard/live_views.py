@@ -7,8 +7,8 @@ from django.views.static import serve
 
 from . import runtime
 from .services import detections
-from .streaming import get_manager
-from .streaming.mjpeg import CONTENT_TYPE, mjpeg_stream
+from camera import get_manager
+from camera.mjpeg import CONTENT_TYPE, mjpeg_stream
 
 
 def _public(cam):

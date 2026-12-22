@@ -3,9 +3,9 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from dashboard.detector.model import DetectorUnavailable, YoloTracker
-from dashboard.streaming.capture import CaptureUnavailable, open_capture
-from dashboard.streaming.config import load_config
+from detection.model import DetectorUnavailable, YoloTracker
+from camera.capture import CaptureUnavailable, open_capture
+from camera.config import load_config
 
 
 class Command(BaseCommand):
