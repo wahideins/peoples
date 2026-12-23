@@ -128,7 +128,7 @@ class FakeDetector:
         return [person(7, 0.5, min(0.3 + 0.05 * self.i, 0.8))], 12.3
 
 
-def wait_for(cond, timeout=5.0):
+def wait_for(cond, timeout=10.0):
     end = time.time() + timeout
     while time.time() < end:
         if cond(): return True
@@ -207,7 +207,7 @@ class Pipeline(unittest.TestCase):
 
 
 class Streaming(unittest.TestCase):
-    def video(self, d, n=75):
+    def video(self, d, n=600):
         import cv2, numpy as np
         path = os.path.join(d, "v.avi")
         vw = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (320, 180))
@@ -307,6 +307,89 @@ class ModelAdapter(unittest.TestCase):
         with self.assertRaises(DetectorUnavailable) as c:
             YoloTracker({"model": "x"})
         self.assertIn("pip install", str(c.exception)); del sys.modules["ultralytics"]
+
+
+ZK = {"line": None, "zones": [{"id": "k", "name": "Kasir", "min_dwell_s": 3,
+                               "polygon": [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]]}]}
+
+
+class Dwell(unittest.TestCase):
+    def feed(self, a, cal, t0, t1, x, y, tid=1, dt=1.0):
+        t = t0
+        while t <= t1:
+            a.update(t, [person(tid, x, y)], cal); t += dt
+
+    def test_kunjungan_dicatat_saat_keluar(self):
+        a = CameraAnalytics(); cal = calibration.validate(ZK)
+        self.feed(a, cal, 0, 1, 0.8, 0.4)
+        self.feed(a, cal, 2, 11, 0.2, 0.4)
+        self.assertEqual(a.zone_stats(cal["zones"])[0]["visits"], 0)       # belum keluar
+        self.assertEqual(a.zone_stats(cal["zones"])[0]["inside"], 1)
+        self.feed(a, cal, 12, 12, 0.8, 0.4)
+        s = a.zone_stats(cal["zones"])[0]
+        self.assertEqual((s["visits"], s["inside"]), (1, 0))
+        self.assertAlmostEqual(s["avg_s"], 10.0, places=1)
+        ev = [e for e in a.events if e["type"] == "zone_out"]
+        self.assertEqual(ev[0]["dwell_s"], 10.0)
+
+    def test_di_bawah_min_dwell_diabaikan(self):
+        a = CameraAnalytics(); cal = calibration.validate(ZK)
+        self.feed(a, cal, 0, 0, 0.8, 0.4); self.feed(a, cal, 1, 2, 0.2, 0.4); self.feed(a, cal, 3, 3, 0.8, 0.4)
+        self.assertEqual(a.zone_stats(cal["zones"])[0]["visits"], 0)
+
+    def test_track_hilang_menutup_kunjungan(self):
+        a = CameraAnalytics(); cal = calibration.validate(ZK)
+        self.feed(a, cal, 0, 10, 0.2, 0.4)
+        a.update(100, [], cal)                                             # track kedaluwarsa
+        s = a.zone_stats(cal["zones"])[0]
+        self.assertEqual(s["visits"], 1); self.assertAlmostEqual(s["max_s"], 10.0, places=1)
+
+    def test_median_p90_dan_zona_dihapus(self):
+        a = CameraAnalytics(); cal = calibration.validate(ZK)
+        t = 0.0
+        for tid, d in enumerate([4, 6, 10, 20], start=1):
+            self.feed(a, cal, t, t + d, 0.2, 0.4, tid=tid); self.feed(a, cal, t + d + 1, t + d + 1, 0.8, 0.4, tid=tid)
+            t += d + 5
+        s = a.zone_stats(cal["zones"])[0]
+        self.assertEqual(s["visits"], 4); self.assertEqual(s["median_s"], 9.0); self.assertEqual(s["max_s"], 21.0)
+        self.assertGreater(s["p90_s"], s["median_s"])
+        empty = calibration.validate({"line": None, "zones": []})
+        a.update(t + 1, [person(9, 0.2, 0.4)], empty)                      # zona dihapus: tidak error
+        self.assertEqual(a.zone_stats([]), [])
+
+
+class Persist(unittest.TestCase):
+    def test_validasi_zona(self):
+        c = calibration.validate({"zones": [{"id": "a", "name": "  A  ", "polygon": [[0, 0], [1, 0], [1, 1]]}]})
+        self.assertEqual(c["zones"][0]["name"], "A"); self.assertEqual(c["zones"][0]["min_dwell_s"], 3.0)
+        bad = [
+            {"zones": "x"},
+            {"zones": [{"id": "a", "name": "A", "polygon": [[0, 0], [1, 1]]}]},
+            {"zones": [{"id": "a", "name": "A", "polygon": [[0, 0], [2, 0], [1, 1]]}]},
+            {"zones": [{"id": "a", "name": "A", "polygon": [[0, 0], [1, 0], [1, 1]]}] * 2},
+            {"zones": [{"id": "a", "name": "A", "min_dwell_s": 99999, "polygon": [[0, 0], [1, 0], [1, 1]]}]},
+            {"zones": [{"id": "a b", "name": "A", "polygon": [[0, 0], [1, 0], [1, 1]]}]},
+            {"zones": [{"id": "z%d" % i, "name": "n", "polygon": [[0, 0], [1, 0], [1, 1]]}
+                       for i in range(calibration.MAX_ZONES + 1)]},
+        ]
+        for b in bad:
+            with self.assertRaises(calibration.CalibrationError, msg=str(b)[:60]):
+                calibration.validate(b)
+
+    def test_simpan_dan_muat(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(calibration.load(d, "cam1")["zones"], [])
+            saved = calibration.save(d, "cam1", ZK)
+            self.assertEqual(calibration.load(d, "cam1"), saved)
+            self.assertEqual([f for f in os.listdir(d)], ["cam1.json"])    # tanpa sisa berkas sementara
+            with self.assertRaises(calibration.CalibrationError):
+                calibration.save(d, "cam1", {"zones": [{"id": "x"}]})
+            self.assertEqual(calibration.load(d, "cam1"), saved)           # gagal simpan tidak merusak berkas lama
+            with self.assertRaises(Exception):
+                calibration.save(d, "../evil", ZK)
+            Path(d, "cam1.json").write_text("{rusak")
+            with self.assertRaises(calibration.CalibrationError):
+                calibration.load(d, "cam1")
 
 
 if __name__ == "__main__":

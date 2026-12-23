@@ -1,0 +1,28 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}PeopleSense · Video Langsung{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="grid">
+  {% include "dashboard/partials/_live.html" %}
+  {% include "dashboard/partials/_zones.html" %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'dashboard/js/api.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/buffer.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/player.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/scene.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/overlay.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/panel.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/calibrate.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/zoneeditor.js' %}"></script>
+  <script src="{% static 'dashboard/js/live/controller.js' %}"></script>
+  <script src="{% static 'dashboard/js/zonestats.js' %}"></script>
+{% endblock %}

@@ -1,13 +1,12 @@
 /* Kalibrasi garis hitung dengan klik di atas video: titik 1 & 2 = ujung garis, titik 3 = sisi DALAM.
- * Hasilnya JSON yang disalin ke calibration/<id-kamera>.json (belum ada endpoint tulis: sengaja,
- * karena dashboard ini belum memakai login). Worker memuat ulang berkas itu otomatis. */
+ * Hasilnya JSON yang disalin ke calibration/<id-kamera>.json atau disimpan langsung (hanya dari komputer server). Worker memuat ulang berkas itu otomatis. */
 (function () {
   const $ = (id) => document.getElementById(id);
   const STEPS = [
     'Klik titik 1: ujung pertama garis hitung (mis. satu sisi pintu).',
     'Klik titik 2: ujung kedua garis.',
     'Klik titik 3: satu titik di sisi DALAM (area toko). Orang yang melewati garis ke arah ini dihitung masuk.',
-    'Selesai. Salin JSON di bawah ke berkas kalibrasi.',
+    'Selesai. Klik "Simpan garis".',
   ];
   let opts = null, on = false, pts = [], saved = null;
 
@@ -27,7 +26,7 @@
     const json = pts.length >= 3 ? JSON.stringify({ line }, null, 2) : '';
     $('lv-calib-json').value = json;
     $('lv-calib-help').textContent = pts.length >= 3
-      ? `Simpan sebagai calibration/${cam.id}.json di folder proyek (zona bisa ditambah manual, lihat README). Worker memuat ulang dalam ~2 detik.`
+      ? 'Klik "Simpan garis" untuk menerapkan. Zona yang sudah ada tetap dipertahankan.'
       : '';
   }
 
@@ -57,6 +56,16 @@
       $('lv-calib-close').addEventListener('click', () => stop(false));
       $('lv-calib-undo').addEventListener('click', () => { pts.pop(); render(); });
       $('lv-calib-reset').addEventListener('click', () => { pts = []; render(); });
+      $('lv-calib-save').addEventListener('click', async () => {
+        const line = build();
+        if (!line || !line.inside) { $('lv-calib-help').textContent = 'Lengkapi 3 titik dulu.'; return; }
+        try {
+          await window.PS.api.saveCalibration(opts.getCam().id, { line, zones: opts.getZones() });
+          stop(false);
+        } catch (e) {
+          $('lv-calib-help').textContent = e.message;
+        }
+      });
       $('lv-calib-copy').addEventListener('click', async () => {
         const ta = $('lv-calib-json');
         if (!ta.value) return;

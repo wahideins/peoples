@@ -6,6 +6,7 @@ import logging
 
 from django.conf import settings
 
+from . import cameras
 from .detector.manager import get_detection_manager
 from .streaming import get_manager
 
@@ -38,7 +39,7 @@ def stream_info(camera, reader):
 def start_all():
     """Nyalakan kamera RTSP ber-detect aktif sejak server hidup (agar penghitungan tak bergantung penonton)."""
     started = []
-    for camera in settings.CAMERAS:
+    for camera in cameras.all_cameras():
         if camera["mode"] == "rtsp" and camera.get("detect"):
             try:
                 ensure_camera(camera)

@@ -103,10 +103,11 @@
       lastEventTs = frame.ts;
       fails = 0;
       notes.poll = null;
-      if (frame.calibration && !L.calibrate.active()) { cfg.line = frame.calibration.line; cfg.zones = frame.calibration.zones; }
+      if (frame.calibration) { cfg.line = frame.calibration.line; cfg.zones = frame.calibration.zones; }
+      L.panel.zones(frame.source === 'model' ? (frame.zone_stats || []) : null);
       notes.detect = frame.message
-        || (frame.source === 'model' && !cfg.line && !L.calibrate.active()
-          ? 'Belum ada garis hitung: klik "Kalibrasi garis" lalu simpan hasilnya agar masuk/keluar bisa dihitung.' : null);
+        || (frame.source === 'model' && !cfg.line
+          ? 'Belum ada garis hitung. Atur garis masuk/keluar dan zona di halaman Pengaturan.' : null);
 
       // Status relay RTSP -> HLS di server (hanya ada untuk kamera bermode rtsp).
       const prevState = streamState;
@@ -157,14 +158,14 @@
 
     octx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
     octx.clearRect(0, 0, size.w, size.h);
-    // Video beranotasi: server sudah menggambar kotak/zona/garis di frame, jadi kanvas hanya dipakai saat kalibrasi.
+    // Video beranotasi: server sudah menggambar kotak/zona/garis di frame, jadi kanvas tidak dipakai.
     const annotated = !!cam.annotated;
-    if (!annotated || L.calibrate.active()) {
+    if (!annotated) {
       octx.save();
       octx.translate(view.x, view.y);
       L.overlay.render(octx, view, {
-        cfg, flags: annotated ? { line: true } : flags, persons: annotated ? [] : persons,
-        trails: !annotated && flags.boxes && flags.trails ? buffer.trails(t, TRAIL_SPAN) : null,
+        cfg, flags, persons,
+        trails: flags.boxes && flags.trails ? buffer.trails(t, TRAIL_SPAN) : null,
         selectedId: L.panel.selected(),
       });
       octx.restore();
@@ -227,8 +228,10 @@
     document.querySelector('.lv__bar').hidden = !!cam.annotated;
     $('lv-delay-auto').hidden = (cam.playback || cam.mode) !== 'hls';
 
-    $('lv-calib-btn').hidden = !cfg.calibratable;
-    L.calibrate.reset();
+    const link = $('lv-settings-link');
+    link.hidden = !cfg.calibratable;
+    link.href = `${document.getElementById('app').dataset.urlSettings}?camera=${encodeURIComponent(cam.id)}`;
+    L.panel.zones(null);
     L.player.start(cam, els, onPlayerStatus);
     poll(token);
   }
@@ -278,13 +281,6 @@
     else if (els.stage.requestFullscreen) els.stage.requestFullscreen();
   });
 
-  L.calibrate.init({
-    canvas: els.overlay,
-    getView: () => view,
-    getCam: () => cam,
-    setLine: (line) => { cfg.line = line; },
-    getLine: () => cfg && cfg.line,
-  });
   requestAnimationFrame(draw);
   loadCamera(store.get('ps.live.camera', null));
 })();

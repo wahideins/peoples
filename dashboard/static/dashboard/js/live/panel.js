@@ -48,6 +48,7 @@
     const who = `#${e.id} ${e.gender || e.age ? who_(e) : 'Orang'}`;
     if (e.type === 'in') { icon.className = 'lv__ev-in'; icon.textContent = '▲'; text.textContent = `${who} masuk`; }
     else if (e.type === 'out') { icon.className = 'lv__ev-out'; icon.textContent = '▼'; text.textContent = `${who} keluar`; }
+    else if (e.type === 'zone_out') { icon.className = 'lv__ev-zone'; icon.textContent = '◇'; text.textContent = `${who} keluar dari ${e.zone_name} setelah ${fmtDwell(e.dwell_s)}`; }
     else { icon.className = 'lv__ev-zone'; icon.textContent = '◆'; text.textContent = `${who} masuk zona ${e.zone_name}`; }
     li.append(time, icon, text);
     return li;
@@ -113,6 +114,28 @@
     });
   }
 
+  /** Tabel zona & dwell (hanya kamera berdeteksi). stats: daftar dari server, [] = belum ada zona, null = sembunyikan. */
+  function zones(stats) {
+    const wrap = $('lv-zones-wrap');
+    wrap.hidden = stats === null;
+    if (stats === null) return;
+    $('lv-zones-empty').hidden = stats.length > 0;
+    $('lv-zones').hidden = stats.length === 0;
+    const body = $('lv-zones').querySelector('tbody');
+    const rows = stats.map((z) => {
+      const tr = document.createElement('tr');
+      const cells = [z.name, z.inside, z.visits, z.visits ? fmtDwell(z.avg_s) : '–', z.max_s || z.longest_now_s ? fmtDwell(Math.max(z.max_s, z.longest_now_s)) : '–'];
+      cells.forEach((v, i) => {
+        const td = document.createElement('td');
+        if (i) td.className = 'num';
+        td.textContent = v;
+        tr.append(td);
+      });
+      return tr;
+    });
+    body.replaceChildren(...rows);
+  }
+
   $('lv-table').querySelector('tbody').addEventListener('click', (e) => {
     const tr = e.target.closest('tr');
     if (!tr) return;
@@ -123,5 +146,5 @@
 
   window.PS = window.PS || {};
   window.PS.live = window.PS.live || {};
-  window.PS.live.panel = { reset, queueEvents, releaseEvents, update, selected };
+  window.PS.live.panel = { reset, queueEvents, releaseEvents, update, selected, zones };
 })();

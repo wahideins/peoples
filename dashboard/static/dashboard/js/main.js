@@ -2,8 +2,8 @@
 (function () {
   const { api, charts, heatmap } = window.PS;
 
-  const LIVE = ['summary', 'queue', 'heatmap'];        // diperbarui tiap 5 detik
-  const SLOW = ['traffic', 'demographics', 'dwell'];   // diperbarui tiap 30 detik
+  const LIVE = ['summary', 'queue', 'heatmap', 'dwell'];        // diperbarui tiap 5 detik
+  const SLOW = ['traffic', 'demographics'];   // diperbarui tiap 30 detik
   const state = { period: 'today' };
 
   const $ = (id) => document.getElementById(id);
@@ -86,16 +86,32 @@
     charts.queueHistory(q.history);
   }
 
+  const fmtSec = (s) => (s < 60 ? dec(s, 0) + ' dtk' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'));
+
   function renderDwell(d) {
-    charts.dwell(d.zones);
+    const real = d.source === 'model';
+    const sourceTag = $('dwell-source');
+    sourceTag.hidden = false;
+    sourceTag.textContent = real ? 'Data nyata · ' + d.camera_name : 'Data contoh';
+    sourceTag.classList.toggle('tag--live', real);
+    setText('dwell-sub', real
+      ? 'Lama orang berada di tiap zona, dari kunjungan yang tercatat sejak server hidup'
+      : 'Lama orang berada di tiap zona (menit)');
+    setText('dwell-th-visitors', real ? 'Kunjungan' : 'Pengunjung');
+    setText('dwell-hint', real
+      ? 'Kunjungan = satu orang berada terus-menerus di zona minimal waktu minimum zona. Data kembali ke nol saat server dihidupkan ulang. P90: 90% kunjungan lebih singkat dari nilai ini.'
+      : 'Data contoh. Tambahkan zona di halaman Pengaturan (dan aktifkan PS_DETECT) untuk data nyata. P90: 90% pengunjung kurang dari waktu tersebut.');
+    charts.dwell(d.zones, d.unit);
+    const fmt = real ? fmtSec : (v) => dec(v);
     const body = document.querySelector('#dwell-table tbody');
     body.innerHTML = '';
+    if (real && !d.zones.length) return;
     d.zones.forEach((z) => {
       const tr = document.createElement('tr');
       const name = document.createElement('td');
       name.textContent = z.name;
       tr.append(name);
-      [nf.format(z.visitors), dec(z.avg), dec(z.median), dec(z.p90)].forEach((v) => {
+      [nf.format(z.visitors), fmt(z.avg), fmt(z.median), fmt(z.p90)].forEach((v) => {
         const td = document.createElement('td');
         td.className = 'num';
         td.textContent = v;

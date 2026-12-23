@@ -145,20 +145,21 @@
     });
   }
 
-  function dwell(zones) {
+  function dwell(zones, unit) {
+    unit = unit || 'menit';
     return upsert('dwell', 'chart-dwell', {
       type: 'bar',
       data: {
         labels: zones.map((z) => z.name),
         datasets: [
-          { label: 'Rata-rata (menit)', data: zones.map((z) => z.avg), backgroundColor: color('--accent'), borderRadius: 4 },
+          { label: 'Rata-rata (' + unit + ')', data: zones.map((z) => z.avg), backgroundColor: color('--accent'), borderRadius: 4 },
         ],
       },
       options: {
         ...base,
         indexAxis: 'y',
         plugins: { legend: { display: false } },
-        scales: { x: { ...gridY, title: { display: true, text: 'menit' } }, y: gridX },
+        scales: { x: { ...gridY, title: { display: true, text: unit } }, y: gridX },
       },
     });
   }

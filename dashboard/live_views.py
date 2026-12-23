@@ -1,11 +1,15 @@
 """View untuk video langsung: konfigurasi kamera, hasil deteksi, video MJPEG, dan penyaji berkas HLS."""
+import json
+import time
+
 from django.conf import settings
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 from django.views.static import serve
 
-from . import runtime
+from . import cameras, runtime
+from .detector import calibration
 from .services import detections
 from .streaming import get_manager
 from .streaming.mjpeg import CONTENT_TYPE, mjpeg_stream
@@ -22,7 +26,7 @@ def _public(cam):
 
 
 def _pick(request):
-    cams = settings.CAMERAS
+    cams = cameras.all_cameras()
     wanted = request.GET.get("camera")
     if not wanted:
         return cams[0], cams
@@ -72,7 +76,7 @@ def hls_file(request, path):
 
 
 def _rtsp_camera_or_404(code):
-    for cam in settings.CAMERAS:
+    for cam in cameras.all_cameras():
         if cam["id"] == code and cam["mode"] == "rtsp":
             return cam
     raise Http404("Kamera RTSP tidak ditemukan")
@@ -91,12 +95,55 @@ def camera_stream(request, code):
 
 @require_GET
 def camera_snapshot(request, code):
-    """Satu frame JPEG terbaru (untuk thumbnail atau pengecekan cepat)."""
+    """Satu frame JPEG terbaru (dipakai editor zona dan thumbnail). Menyalakan pembaca bila belum jalan."""
     cam = _rtsp_camera_or_404(code)
-    reader = get_manager().get(cam["id"])
-    jpeg = reader.latest_jpeg() if reader else None
+    reader = runtime.ensure_camera(cam)
+    jpeg = reader.latest_jpeg()
+    deadline = time.monotonic() + 6.0
+    while jpeg is None and time.monotonic() < deadline:  # tunggu frame pertama setelah pembaca dinyalakan
+        time.sleep(0.15)
+        jpeg = reader.latest_jpeg()
     if jpeg is None:
-        return HttpResponse("Belum ada frame", status=503, content_type="text/plain")
+        return HttpResponse("Belum ada frame dari kamera", status=503, content_type="text/plain")
     response = HttpResponse(jpeg, content_type="image/jpeg")
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+MAX_BODY = 64 * 1024
+
+
+@require_http_methods(["GET", "POST"])
+def api_calibration(request, code):
+    """Baca/simpan garis hitung dan zona satu kamera RTSP (calibration/<id>.json).
+
+    POST (JSON {line, zones}) divalidasi lalu ditulis atomik; pipeline memuat ulang dalam beberapa detik.
+    Dikunci bila PS_SETTINGS_EDITABLE=false. Dilindungi CSRF Django; belum ada login (lihat README).
+    """
+    cam = _rtsp_camera_or_404(code)
+    directory = settings.DETECTOR["calibration_dir"]
+    editable = bool(settings.SETTINGS_EDITABLE)
+    if request.method == "POST":
+        if not editable:
+            return JsonResponse({"error": "Pengaturan dikunci (PS_SETTINGS_EDITABLE=false)."}, status=403)
+        body = request.body
+        if len(body) > MAX_BODY:
+            return JsonResponse({"error": "Data terlalu besar."}, status=413)
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return JsonResponse({"error": "Isi permintaan bukan JSON yang valid."}, status=400)
+        try:
+            value = calibration.save(directory, cam["id"], data)
+        except calibration.CalibrationError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        except OSError:
+            return JsonResponse({"error": f"Gagal menulis calibration/{cam['id']}.json (periksa izin folder)."}, status=500)
+        return JsonResponse({"ok": True, "camera": cam["id"], "editable": editable, **value})
+    try:
+        value, error = calibration.load(directory, cam["id"]), None
+    except calibration.CalibrationError as exc:
+        value, error = {"line": None, "zones": []}, str(exc)
+    response = JsonResponse({"camera": cam["id"], "editable": editable, "error": error, "detect": bool(cam.get("detect")), **value})
     response["Cache-Control"] = "no-store"
     return response

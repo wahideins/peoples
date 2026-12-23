@@ -150,8 +150,13 @@ class DetectionPipeline:
         st = self.status()
         if st.state != RUNNING:
             snap["message"] = st.message
-        snap["calibration"] = self.calib.get()
+        calib = self.calib.get()
+        snap["calibration"] = calib
+        snap["zone_stats"] = self.analytics.zone_stats(calib.get("zones") or [])
         return snap
+
+    def zone_stats(self):
+        return self.analytics.zone_stats(self.calib.get().get("zones") or [])
 
     # --- thread pekerja ---------------------------------------------------------------
     def _run(self):

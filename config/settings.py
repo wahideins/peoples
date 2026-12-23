@@ -165,6 +165,14 @@ for _cam in CAMERAS:
         raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "detect" hanya didukung untuk mode rtsp.')
     _cam["detect"] = bool(_cam.get("detect", DETECT_DEFAULT)) and _cam["mode"] == "rtsp"
 
+# Boleh mengubah zona/garis hitung dari halaman Pengaturan? Aplikasi ini belum punya login, jadi matikan
+# (false) bila dashboard bisa dijangkau pihak lain; berkas calibration/<id>.json tetap bisa disunting manual.
+SETTINGS_EDITABLE = env_bool("PS_SETTINGS_EDITABLE", True)
+
+# Kamera yang ditambah lewat halaman Pengaturan disimpan di sini (berisi URL RTSP beserta kata sandinya, jadi
+# jangan dibagikan/di-commit; folder data/ sudah ada di .gitignore). Kamera dari .env tetap berlaku dan tidak bisa dihapus dari UI.
+CAMERAS_FILE = _path(env_str("PS_CAMERAS_FILE", "data/cameras.json"))
+
 # --- File statis --------------------------------------------------------------
 STATIC_URL = env_str("DJANGO_STATIC_URL", "static/")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

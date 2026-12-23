@@ -3,6 +3,7 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from dashboard import cameras
 from dashboard.detector.model import DetectorUnavailable, YoloTracker
 from dashboard.streaming.capture import CaptureUnavailable, open_capture
 from dashboard.streaming.config import load_config
@@ -16,7 +17,7 @@ class Command(BaseCommand):
         parser.add_argument("--frames", type=int, default=10, help="Jumlah frame diuji (default 10)")
 
     def handle(self, *args, **opts):
-        cams = [c for c in settings.CAMERAS if c.get("detect") and (not opts["camera"] or c["id"] == opts["camera"])]
+        cams = [c for c in cameras.all_cameras() if c.get("detect") and (not opts["camera"] or c["id"] == opts["camera"])]
         if not cams:
             raise CommandError('Tidak ada kamera dengan deteksi aktif. Set PS_DETECT=true (atau "detect": true di PS_CAMERAS) pada kamera bermode rtsp.')
         cfg = settings.DETECTOR

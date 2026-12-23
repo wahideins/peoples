@@ -2,17 +2,18 @@
   <header class="card__head">
     <div>
       <h2>Dwell time per zona</h2>
-      <p>Lama orang berada di tiap zona (menit)</p>
+      <p id="dwell-sub">Lama orang berada di tiap zona</p>
     </div>
+    <span class="tag" id="dwell-source" hidden></span>
   </header>
   <div class="chart chart--short"><canvas id="chart-dwell" aria-label="Rata-rata dwell time per zona" role="img"></canvas></div>
   <div class="table-wrap">
     <table class="table" id="dwell-table">
       <thead>
-        <tr><th>Zona</th><th class="num">Pengunjung</th><th class="num">Rata-rata</th><th class="num">Median</th><th class="num">P90</th></tr>
+        <tr><th>Zona</th><th class="num" id="dwell-th-visitors">Pengunjung</th><th class="num" id="dwell-th-avg">Rata-rata</th><th class="num">Median</th><th class="num">P90</th></tr>
       </thead>
       <tbody></tbody>
     </table>
   </div>
-  <p class="hint">P90: 90% pengunjung berada di zona itu kurang dari waktu tersebut.</p>
+  <p class="hint" id="dwell-hint">P90: 90% pengunjung berada di zona itu kurang dari waktu tersebut.</p>
 </section>

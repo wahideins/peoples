@@ -7,10 +7,32 @@
   <link rel="stylesheet" href="{% static 'dashboard/css/dashboard.css' %}">
   {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body data-page="{{ page }}">
+  <header class="topbar">
+    <div class="topbar__brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="7" r="3.2"/><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3A4.5 4.5 0 0 1 15 18.5V20"/>
+          <circle cx="17.5" cy="9" r="2.4"/><path d="M17 14.2c2.5.2 4 1.9 4 4.3V20"/>
+        </svg>
+      </span>
+      <div>
+        <h1>PeopleSense</h1>
+        <p>Analitik pengunjung berbasis kamera</p>
+      </div>
+    </div>
+
+    <nav class="topnav" aria-label="Halaman">
+      <a href="{% url 'dashboard:stream' %}" data-nav="stream">Stream</a>
+      <a href="{% url 'dashboard:analysis' %}" data-nav="analysis">Analisis</a>
+      <a href="{% url 'dashboard:settings' %}" data-nav="settings">Pengaturan</a>
+    </nav>
+
+    <div class="topbar__controls">{% block topbar_controls %}{% endblock %}</div>
+  </header>
+
   {% block body %}{% endblock %}
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -12,6 +12,12 @@
     </div>
   </div>
 
+  <nav class="tabs" aria-label="Halaman">
+    <a href="{% url 'dashboard:index' %}" {% if page == "live" %}aria-current="page"{% endif %}>Video langsung</a>
+    <a href="{% url 'dashboard:analytics' %}" {% if page == "analytics" %}aria-current="page"{% endif %}>Hasil analisis</a>
+  </nav>
+
+  {% if page == "analytics" %}
   <div class="topbar__controls">
     <div class="segmented" role="group" aria-label="Periode data">
       <button type="button" class="segmented__btn" data-period="today" aria-pressed="true">Hari ini</button>
@@ -22,4 +28,5 @@
       <span id="live-text">Menghubungkan…</span>
     </div>
   </div>
+  {% endif %}
 </header>

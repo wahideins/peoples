@@ -1,0 +1,56 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}PeopleSense · Analisis{% endblock %}
+
+{% block topbar_controls %}
+<div class="segmented" role="group" aria-label="Periode data">
+  <button type="button" class="segmented__btn" data-period="today" aria-pressed="true">Hari ini</button>
+  <button type="button" class="segmented__btn" data-period="7d" aria-pressed="false">7 hari</button>
+</div>
+<div class="live" id="live-status" role="status">
+  <span class="live__dot" id="live-dot"></span>
+  <span id="live-text">Menghubungkan…</span>
+</div>
+{% endblock %}
+
+{% block body %}
+<div id="app"
+     data-url-summary="{% url 'dashboard:api_summary' %}"
+     data-url-traffic="{% url 'dashboard:api_traffic' %}"
+     data-url-demographics="{% url 'dashboard:api_demographics' %}"
+     data-url-queue="{% url 'dashboard:api_queue' %}"
+     data-url-dwell="{% url 'dashboard:api_dwell' %}"
+     data-url-heatmap="{% url 'dashboard:api_heatmap' %}">
+
+  <main class="page">
+    <p id="chart-warning" class="banner" hidden>
+      Pustaka grafik (Chart.js) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.
+    </p>
+
+    {% include "dashboard/partials/_kpi.html" %}
+
+    <div class="grid">
+      {% include "dashboard/partials/_traffic.html" %}
+      {% include "dashboard/partials/_demographics.html" %}
+      {% include "dashboard/partials/_queue.html" %}
+      {% include "dashboard/partials/_dwell.html" %}
+      {% include "dashboard/partials/_heatmap.html" %}
+    </div>
+
+    <footer class="footnote">
+      Kartu ini memakai <strong>data simulasi</strong>, kecuali <strong>Dwell time per zona</strong> yang memakai data nyata bila ada kamera berdeteksi dengan zona (lihat halaman Pengaturan). Estimasi gender dan usia bersifat perkiraan
+      agregat dan tidak dimaksudkan untuk mengidentifikasi individu. Pastikan pemasangan kamera
+      dilengkapi pemberitahuan dan kebijakan privasi yang sesuai.
+    </footer>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{% static 'dashboard/js/api.js' %}"></script>
+  <script src="{% static 'dashboard/js/charts.js' %}"></script>
+  <script src="{% static 'dashboard/js/heatmap.js' %}"></script>
+  <script src="{% static 'dashboard/js/main.js' %}"></script>
+{% endblock %}

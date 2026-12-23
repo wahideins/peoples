@@ -65,18 +65,21 @@ peoplesense/
     │   └── detections.py        # memilih sumber deteksi (demo / pipeline model)
     ├── streaming/               # pembaca RTSP (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
     ├── detector/                # pipeline.py (thread deteksi + gambar kotak), manager.py, model.py (YOLO), analytics.py, calibration.py
+    ├── cameras.py  camera_views.py  # daftar kamera (env + data/cameras.json) dan API-nya
     ├── runtime.py               # menyambungkan stream + deteksi; autostart saat server hidup
     ├── management/commands/check_detector.py
     ├── templates/dashboard/
-    │   ├── base.html  index.html
-    │   └── partials/            # _live, _header, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
+    │   ├── base.html  stream.html  analysis.html  settings.html
+    │   └── partials/            # _live, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
     └── static/dashboard/
-        ├── css/                 # dashboard.css, live.css
+        ├── css/                 # dashboard.css, live.css, settings.css
         └── js/
             ├── api.js  charts.js  heatmap.js  main.js
-            └── live/            # buffer, player, scene, overlay, panel, calibrate, controller
+            └── live/            # buffer, player, scene, overlay, panel, controller
+            ├── settings.js  cameras.js   # editor zona & garis; kelola kamera (halaman Pengaturan)
 hls/                             # berkas HLS dari gateway eksternal, disajikan di /hls/
 calibration/                     # <id-kamera>.json: garis hitung & zona
+data/                            # cameras.json: kamera yang ditambah lewat UI (rahasia; tidak di-commit)
 tests/                           # tes pipeline deteksi dan streaming
 ```
 
@@ -177,7 +180,8 @@ Kamera `rtsp` tanpa `PS_DETECT=true`, serta kamera `hls`/`mjpeg`, hanya menampil
     "gender": "pria", "age": "25–34", "zone": "checkout", "zone_name": "Kasir",
     "dwell_s": 10.0, "state": "moving"
   }],
-  "events": [{"key": "360000055:in", "t": 1797563360.2, "type": "in", "id": 55, "gender": "pria", "age": "25–34"}]
+  "events": [{"key": "360000055:in", "t": 1797563360.2, "type": "in", "id": 55, "gender": "pria", "age": "25–34"}],
+  "zone_stats": [{"id": "kasir", "name": "Kasir", "min_dwell_s": 3, "inside": 1, "longest_now_s": 4.2, "visits": 12, "avg_s": 18.4, "median_s": 15.0, "p90_s": 41.0, "max_s": 63.0, "total_s": 220.8, "recent": [{"id": 7, "dwell_s": 22.1, "t": 1797563360.2}]}],
 }
 ```
 
@@ -186,6 +190,46 @@ Kamera `rtsp` tanpa `PS_DETECT=true`, serta kamera `hls`/`mjpeg`, hanya menampil
 - `id` = ID track yang stabil (ByteTrack/DeepSORT). `gender`: `pria`/`wanita`, atau `null` bila tidak diketahui (juga `age`). `type` kejadian: `in`, `out`, atau `zone` (dengan `zone_name`).
 - `ts` dan `t` dalam epoch detik pada jam yang sama. `events` berisi kejadian dengan `since < t <= ts`; `key` harus unik agar tidak terhitung dua kali.
 - Polling 4 kali per detik cukup untuk satu atau dua kamera. Untuk skala lebih besar, ganti ke WebSocket/SSE; cukup ubah `poll()` di `js/live/controller.js`.
+
+## Halaman & Pengaturan zona
+
+| Halaman | URL | Isi |
+|---|---|---|
+| Stream | `/stream/` (juga `/`) | video langsung, kotak deteksi, hitungan masuk/keluar, tabel dwell per zona, kejadian terbaru |
+| Analisis | `/analisis/` | KPI, lalu lintas, demografi, antrian, dwell time per zona, heatmap |
+| Pengaturan | `/pengaturan/` | editor zona dan garis hitung di atas gambar kamera, plus dwell time langsung |
+
+**Editor zona.** Pilih kamera RTSP, lalu: alat *Zona* (klik titik sudut, tutup dengan klik titik pertama / Enter / klik ganda; Backspace
+mengurungkan, Esc membatalkan), alat *Garis hitung* (dua ujung + satu titik di sisi dalam), alat *Pilih* (seret titik sudut, geser zona,
+Delete menghapus). Tiap zona punya nama dan **batas minimum kunjungan** (`min_dwell_s`, default 3 detik). Tekan **Simpan**; perubahan yang
+belum disimpan ditandai dan ditanyakan saat meninggalkan halaman.
+
+**Definisi dwell time.** Satu *kunjungan* = satu track yang terus berada di satu zona (diukur dari titik kaki, tengah-bawah kotak). Kunjungan
+dicatat saat orang keluar zona atau track hilang, dan hanya bila durasinya >= `min_dwell_s`. Statistik: jumlah kunjungan, rata-rata, median, P90,
+terlama, sedang di dalam, terlama saat ini. Zona yang tumpang tindih: zona pertama dalam daftar yang dipakai. Kejadian `zone_out`
+(dengan `dwell_s`) muncul di daftar kejadian. Kartu dwell di Analisis memakai data nyata bila kamera berdeteksi punya zona, selain itu data contoh.
+
+**Batasan.** Statistik dwell disimpan di memori: hilang saat server dihidupkan ulang. Bila pelacak berganti ID (orang tertutup), satu kunjungan
+terpecah jadi dua. Endpoint tulis: `POST /api/calibration/<id>/` (JSON `{line, zones}`, dilindungi CSRF, maks. 64 KB, divalidasi, ditulis atomik).
+Nonaktifkan penyuntingan dengan `PS_SETTINGS_EDITABLE=false`. **Belum ada login**: `/pengaturan/`, `/api/calibration/`, `/api/live/` dan `/cameras/...`
+terbuka bagi siapa pun yang bisa menjangkau server. Jangan dibuka ke internet tanpa autentikasi (mis. di balik reverse proxy dengan login).
+
+### Menambah kamera dari halaman Pengaturan
+
+Kartu **Kamera** di `/pengaturan/` menambah, mengubah, dan menghapus kamera tanpa menyunting `.env`: pilih mode (`rtsp`, `mjpeg`, `hls`, `demo`),
+isi alamat, dan untuk RTSP isi username dan kata sandi di kolom terpisah (karakter seperti `@` otomatis di-encode). **Uji koneksi** membuka stream RTSP
+dari server dan membaca satu frame (maks. ~15 detik, satu uji pada satu waktu). Kamera RTSP dengan *Aktifkan deteksi* langsung dinyalakan; kamera baru
+langsung muncul di halaman Stream dan di editor zona.
+
+- Kamera disimpan di `data/cameras.json` (`PS_CAMERAS_FILE`), izin 0600, ditulis atomik. Berkas ini **berisi URL beserta kata sandi kamera**: jangan dibagikan
+  atau di-commit (`data/` ada di `.gitignore`). Kata sandi tidak dienkripsi; lindungi dengan izin berkas dan akses ke server.
+- Browser tidak pernah menerima URL RTSP atau kata sandi: daftar kamera hanya berisi alamat tanpa login. Saat mengubah, kosongkan alamat/login untuk mempertahankan yang tersimpan.
+- Kamera dari `.env` tetap berlaku, tampil berlabel "dari .env", dan hanya bisa diubah di `.env`. ID kamera UI dibuat otomatis dari nama.
+- Mode `hls`/`mjpeg` dibuka langsung oleh browser, jadi alamatnya tidak boleh memuat user:password dan tidak diuji dari server.
+- Menghapus kamera menghentikan pembaca dan deteksinya; berkas `calibration/<id>.json` tetap ada.
+- Endpoint: `GET/POST /api/cameras/`, `POST/DELETE /api/cameras/<id>/`, `POST /api/cameras/test/`. Dilindungi CSRF, maks. 8 KB, dan dikunci oleh `PS_SETTINGS_EDITABLE=false`.
+  Sama seperti halaman Pengaturan lain, **belum ada login**: siapa pun di jaringan yang bisa membuka dashboard bisa menambah kamera dan memicu uji koneksi ke alamat RTSP
+  pilihannya dari server. Jangan dibuka ke internet tanpa autentikasi.
 
 ## Model deteksi (YOLO + tracking)
 
@@ -204,10 +248,10 @@ juga lewat `/api/live/` untuk tabel dan feed kejadian. Mode video lain (demo/hls
 4. Jalankan `python manage.py runserver` (cukup satu proses). Kamera berdeteksi menyala sejak server mulai; model dimuat di latar
    belakang, jadi dashboard menampilkan "Memuat model deteksi…" beberapa detik. Pakai `--noreload` bila tidak sedang mengubah kode
    (autoreload memuat ulang model dan mengulang ID pelacak dari nol).
-5. Di dashboard klik **Kalibrasi garis**: klik dua ujung garis (mis. di pintu), lalu satu titik di sisi *dalam*. Salin JSON ke
-   `calibration/<id-kamera>.json`. Kalibrasi dimuat ulang otomatis (~2 detik); tanpa menjalankan ulang.
+5. Buka halaman **Pengaturan** untuk menggambar garis hitung dan zona (lihat bagian berikut). Berkas `calibration/<id-kamera>.json` dibuat
+   otomatis dan dimuat ulang oleh pipeline dalam beberapa detik, tanpa menjalankan ulang server.
 
-Contoh `calibration/cam1.json` (zona ditulis manual, koordinat 0-1 dari kiri-atas):
+Contoh `calibration/cam1.json` (bisa juga ditulis manual, koordinat 0-1 dari kiri-atas):
 
 ```json
 {

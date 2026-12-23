@@ -222,3 +222,16 @@ button { font: inherit; color: inherit; }
   .live--ok .live__dot { animation: none; }
   .lane__bar span, .rank__bar span { transition: none; }
 }
+
+/* Navigasi halaman */
+.topnav { display: flex; gap: 4px; margin-right: auto; margin-left: 24px; }
+.topnav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 13px; }
+.topnav a:hover { color: var(--text); background: var(--accent-soft); }
+.topnav a:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+body[data-page="stream"] .topnav [data-nav="stream"],
+body[data-page="analysis"] .topnav [data-nav="analysis"],
+body[data-page="settings"] .topnav [data-nav="settings"] { color: #fff; background: var(--accent); }
+@media (max-width: 760px) { .topnav { margin-left: 0; order: 3; width: 100%; } }
+
+.tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.tag--live { background: var(--ok-soft); color: var(--ok); }

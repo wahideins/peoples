@@ -1,0 +1,162 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}PeopleSense · Pengaturan{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/css/settings.css' %}">
+{% endblock %}
+
+{% block body %}
+<div id="app"
+     data-editable="{{ editable|yesno:'true,false' }}"
+     data-url-live-config="{% url 'dashboard:api_live_config' %}"
+     data-url-calibration="{% url 'dashboard:api_calibration' code='__ID__' %}"
+     data-url-snapshot="{% url 'dashboard:camera_snapshot' code='__ID__' %}"
+     data-url-dwell="{% url 'dashboard:api_dwell' %}"
+     data-url-cameras="{% url 'dashboard:api_cameras' %}"
+     data-url-camera-test="{% url 'dashboard:api_camera_test' %}"
+     data-url-camera-detail="{% url 'dashboard:api_camera_detail' code='__ID__' %}">
+  <main class="page">
+    <div class="grid">
+      <section class="card card--span-12 st" id="cam-card" aria-label="Kamera">
+        <header class="card__head">
+          <div>
+            <h2>Kamera</h2>
+            <p>Tambah kamera RTSP, HLS, atau MJPEG. Alamat RTSP dan kata sandi disimpan di server dan tidak dikirim ke browser.</p>
+          </div>
+          <button type="button" class="lv__btn lv__btn--primary" id="cam-add">+ Tambah kamera</button>
+        </header>
+        <p class="banner" id="cam-locked" hidden>Pengaturan dikunci (<code>PS_SETTINGS_EDITABLE=false</code>): daftar kamera hanya bisa dilihat.</p>
+        <div class="table-wrap">
+          <table class="table" id="cam-table">
+            <thead><tr><th>Nama</th><th>Mode</th><th>Alamat</th><th>Deteksi</th><th>Sumber</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <form class="cam__form" id="cam-form" hidden autocomplete="off" novalidate>
+          <h3 class="subhead" id="cam-form-title">Kamera baru</h3>
+          <div class="cam__grid">
+            <label class="st__field"><span>Nama</span><input type="text" id="cam-name" maxlength="60" placeholder="Mis. Pintu Utama" required></label>
+            <label class="st__field"><span>Mode</span>
+              <select id="cam-mode">
+                <option value="rtsp">rtsp: kamera CCTV (server membaca &amp; mendeteksi)</option>
+                <option value="mjpeg">mjpeg: stream MJPEG</option>
+                <option value="hls">hls: stream HLS</option>
+                <option value="demo">demo: simulasi</option>
+              </select>
+            </label>
+            <label class="st__field cam__wide" id="cam-url-wrap"><span id="cam-url-label">Alamat RTSP</span>
+              <input type="text" id="cam-url" maxlength="1000" spellcheck="false" placeholder="rtsp://192.168.1.10:554/Streaming/Channels/101"></label>
+            <label class="st__field" id="cam-user-wrap"><span>Username (opsional)</span><input type="text" id="cam-user" maxlength="100" autocomplete="off"></label>
+            <label class="st__field" id="cam-pass-wrap"><span>Kata sandi</span><input type="password" id="cam-pass" maxlength="200" autocomplete="new-password"></label>
+            <label class="cam__check" id="cam-detect-wrap"><input type="checkbox" id="cam-detect"> Aktifkan deteksi orang (butuh <code>ultralytics</code>)</label>
+          </div>
+          <p class="hint" id="cam-hint">Isi username dan kata sandi di kolom terpisah; karakter khusus seperti <code>@</code> aman.</p>
+          <div class="st__save">
+            <button type="button" class="lv__btn" id="cam-test">Uji koneksi</button>
+            <button type="submit" class="lv__btn lv__btn--primary" id="cam-save">Simpan kamera</button>
+            <button type="button" class="lv__btn" id="cam-cancel">Batal</button>
+            <span class="st__status" id="cam-status" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="card card--span-12 st" aria-label="Editor zona dan garis hitung">
+        <header class="card__head">
+          <div>
+            <h2>Zona &amp; garis hitung</h2>
+            <p id="st-sub">Gambar zona di atas tampilan kamera untuk menghitung berapa lama orang berada di sana.</p>
+          </div>
+          <div class="lv__head-actions">
+            <label class="lv__select" id="st-camera-wrap" hidden>
+              <span class="sr-only">Pilih kamera</span>
+              <select id="st-camera"></select>
+            </label>
+            <button type="button" class="lv__btn" id="st-refresh">Ambil ulang gambar</button>
+          </div>
+        </header>
+
+        <p class="banner" id="st-locked" hidden>
+          Pengaturan dikunci (<code>PS_SETTINGS_EDITABLE=false</code>). Zona hanya bisa dilihat; ubah berkas
+          <code>calibration/&lt;id-kamera&gt;.json</code> secara manual.
+        </p>
+        <p class="banner" id="st-empty" hidden>
+          Belum ada kamera bermode <code>rtsp</code>. Isi <code>PS_STREAM_MODE=rtsp</code> dan <code>PS_RTSP_URL</code> di <code>.env</code>.
+        </p>
+
+        <div class="st__body" id="st-body">
+          <div class="st__main">
+            <div class="st__tools" role="toolbar" aria-label="Alat gambar">
+              <button type="button" class="lv__btn" data-tool="select" aria-pressed="true">Pilih &amp; geser</button>
+              <button type="button" class="lv__btn" data-tool="zone" aria-pressed="false">+ Zona</button>
+              <button type="button" class="lv__btn" data-tool="line" aria-pressed="false">Garis hitung</button>
+              <span class="st__tool-actions">
+                <button type="button" class="lv__btn lv__btn--sm" id="st-finish" hidden>Selesai zona</button>
+                <button type="button" class="lv__btn lv__btn--sm" id="st-undo" hidden>Urungkan titik</button>
+                <button type="button" class="lv__btn lv__btn--sm" id="st-cancel" hidden>Batal</button>
+              </span>
+            </div>
+            <div class="st__stage" id="st-stage">
+              <img id="st-image" alt="Gambar terbaru dari kamera">
+              <canvas id="st-canvas"></canvas>
+              <div class="st__msg" id="st-msg" role="status">Memuat gambar kamera…</div>
+            </div>
+            <p class="hint" id="st-hint"></p>
+          </div>
+
+          <aside class="st__side">
+            <h3 class="subhead">Zona</h3>
+            <ul class="st__zones" id="st-zones"></ul>
+            <p class="hint" id="st-zones-empty">Belum ada zona. Pilih <strong>+ Zona</strong>, klik titik sudut di gambar, lalu klik titik pertama (atau tekan Enter) untuk menutup.</p>
+
+            <h3 class="subhead">Garis hitung masuk/keluar</h3>
+            <div id="st-line">
+              <p class="hint" id="st-line-empty">Belum ada garis. Pilih <strong>Garis hitung</strong>, klik dua ujung garis, lalu satu titik di sisi dalam.</p>
+              <div id="st-line-box" hidden>
+                <label class="st__field"><span>Nama</span><input type="text" id="st-line-label" maxlength="60"></label>
+                <div class="st__row">
+                  <button type="button" class="lv__btn lv__btn--sm" id="st-line-flip" title="Tukar arah masuk dan keluar">Balik arah masuk</button>
+                  <button type="button" class="lv__btn lv__btn--sm" id="st-line-del">Hapus garis</button>
+                </div>
+                <p class="hint">Panah menunjuk ke sisi <strong>dalam</strong>: melewati garis ke arah panah dihitung masuk.</p>
+              </div>
+            </div>
+
+            <div class="st__save">
+              <button type="button" class="lv__btn lv__btn--primary" id="st-save" disabled>Simpan</button>
+              <button type="button" class="lv__btn" id="st-revert" disabled>Batalkan perubahan</button>
+              <span class="st__status" id="st-status" role="status"></span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="card card--span-12" id="st-live" hidden>
+        <header class="card__head">
+          <div>
+            <h2>Dwell time saat ini</h2>
+            <p>Dihitung dari kunjungan yang tercatat sejak server hidup (diperbarui tiap 3 detik)</p>
+          </div>
+          <span class="tag" id="st-live-tag" hidden></span>
+        </header>
+        <div class="table-wrap">
+          <table class="table" id="st-live-table">
+            <thead>
+              <tr><th>Zona</th><th class="num">Di dalam</th><th class="num">Kunjungan</th><th class="num">Rata-rata</th><th class="num">Median</th><th class="num">P90</th><th class="num">Terlama</th><th class="num">Min. dihitung</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint" id="st-live-hint"></p>
+      </section>
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'dashboard/js/cameras.js' %}"></script>
+  <script src="{% static 'dashboard/js/settings.js' %}"></script>
+{% endblock %}
