@@ -147,8 +147,11 @@ if not 1 <= STREAM["jpeg_quality"] <= 100 or STREAM["max_width"] < 160 or STREAM
 # dan dikirim lewat /api/live/. Aktif lewat PS_DETECT=true atau "detect": true di PS_CAMERAS (hanya mode rtsp).
 # Kamera berdeteksi dinyalakan sejak `runserver` mulai.
 DETECT_DEFAULT = env_bool("PS_DETECT", False)
+_model = env_str("PS_DETECTOR_MODEL", "yolo11n.pt")
+if (BASE_DIR / "weights" / _model).is_file():  # nama berkas saja -> pakai yang ada di weights/
+    _model = str(BASE_DIR / "weights" / _model)
 DETECTOR = {
-    "model": env_str("PS_DETECTOR_MODEL", "yolo11n.pt"),
+    "model": _model,
     "device": env_str("PS_DETECTOR_DEVICE", ""),          # "" = otomatis, cpu, 0 (GPU NVIDIA; butuh PyTorch CUDA)
     "conf": env_float("PS_DETECTOR_CONF", 0.35),
     "imgsz": env_int("PS_DETECTOR_IMGSZ", 640),

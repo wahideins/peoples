@@ -22,9 +22,9 @@ except ImportError:  # shim minimal untuk django.conf.settings & ImproperlyConfi
     conf.settings = types.SimpleNamespace()
     sys.modules.update({"django": dj, "django.conf": conf, "django.core": core, "django.core.exceptions": exc})
 
-from dashboard.detector import calibration, geometry  # noqa: E402
-from dashboard.detector.analytics import CameraAnalytics  # noqa: E402
-from dashboard.detector import pipeline as pl  # noqa: E402
+from analytics import calibration, geometry  # noqa: E402
+from analytics.analytics import CameraAnalytics  # noqa: E402
+from detection import pipeline as pl  # noqa: E402
 
 LINE = {"line": {"p1": [0.0, 0.5], "p2": [1.0, 0.5], "inside": [0.5, 0.9]}, "zones": []}  # dalam = bawah
 ZONES = {"line": None, "zones": [{"id": "k", "name": "Kasir", "polygon": [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]]}]}
@@ -180,7 +180,7 @@ class Pipeline(unittest.TestCase):
         self.assertLessEqual(p.analytics.fps or 0, 3)
 
     def test_model_tidak_tersedia(self):
-        from dashboard.detector.model import DetectorUnavailable
+        from detection.model import DetectorUnavailable
         def boom(cfg): raise DetectorUnavailable("Paket 'ultralytics' belum terpasang.")
         p = self.make(boom); p.start()
         self.assertTrue(wait_for(lambda: p.status().state == pl.UNAVAILABLE))
@@ -217,9 +217,9 @@ class Streaming(unittest.TestCase):
     def test_reader_mjpeg_dan_status(self):
         try: import cv2  # noqa
         except ImportError: self.skipTest("opencv tidak ada")
-        from dashboard.streaming import mjpeg
-        from dashboard.streaming.config import StreamConfig
-        from dashboard.streaming.reader import RtspReader, LIVE
+        from camera import mjpeg
+        from camera.config import StreamConfig
+        from camera.reader import RtspReader, LIVE
         with tempfile.TemporaryDirectory() as d:
             got = []; ann = []
             r = RtspReader("c", self.video(d), StreamConfig(max_fps=50.0), on_frame=lambda f: got.append(f.shape), annotate=lambda f: ann.append(1))
@@ -234,8 +234,8 @@ class Streaming(unittest.TestCase):
     def test_manager_keep_alive_dan_idle(self):
         try: import cv2  # noqa
         except ImportError: self.skipTest("opencv tidak ada")
-        from dashboard.streaming.config import StreamConfig
-        from dashboard.streaming.manager import StreamManager
+        from camera.config import StreamConfig
+        from camera.manager import StreamManager
         with tempfile.TemporaryDirectory() as d:
             m = StreamManager(StreamConfig(idle_stop_seconds=0.1), reap_interval=60)
             v = self.video(d)
@@ -247,8 +247,8 @@ class Streaming(unittest.TestCase):
     def test_rtsp_gagal_ada_status_error_tanpa_url(self):
         try: import cv2  # noqa
         except ImportError: self.skipTest("opencv tidak ada")
-        from dashboard.streaming.config import StreamConfig
-        from dashboard.streaming.reader import RtspReader, ERROR
+        from camera.config import StreamConfig
+        from camera.reader import RtspReader, ERROR
         r = RtspReader("c", "rtsp://user:rahasia@127.0.0.1:1/x", StreamConfig(open_timeout_ms=500, retry_min=0.1))
         r.start()
         self.assertTrue(wait_for(lambda: r.status().state == ERROR, 10))
@@ -258,9 +258,9 @@ class Streaming(unittest.TestCase):
         """Alur penuh: pembaca video -> on_frame -> pipeline -> anotasi di JPEG yang dikirim."""
         try: import cv2, numpy as np  # noqa
         except ImportError: self.skipTest("opencv tidak ada")
-        from dashboard.detector.manager import DetectionManager
-        from dashboard.streaming.config import StreamConfig
-        from dashboard.streaming.manager import StreamManager
+        from detection.manager import DetectionManager
+        from camera.config import StreamConfig
+        from camera.manager import StreamManager
         d = tempfile.mkdtemp(); (Path(d) / "cam1.json").write_text(json.dumps(LINE))
         dm = DetectionManager({"fps": 25.0, "calibration_dir": d}, detector_factory=lambda cfg: FakeDetector())
         cam = {"id": "cam1", "detect": True}
@@ -291,7 +291,7 @@ class ModelAdapter(unittest.TestCase):
             def __init__(s, name): s.name = name
             def track(s, frame, **kw): calls.append(kw); return [Res() if len(calls) == 1 else NoId()]
         sys.modules["ultralytics"] = types.SimpleNamespace(YOLO=YOLO)
-        from dashboard.detector.model import YoloTracker
+        from detection.model import YoloTracker
         m = YoloTracker({"model": "m.pt", "conf": 0.3, "imgsz": 640, "tracker": "bytetrack.yaml", "device": ""})
         people, ms = m.detect(np.zeros((720, 1280, 3), np.uint8))
         self.assertEqual([p["id"] for p in people], [4, 5])           # bbox nol dibuang
@@ -302,7 +302,7 @@ class ModelAdapter(unittest.TestCase):
         del sys.modules["ultralytics"]
 
     def test_tanpa_ultralytics(self):
-        from dashboard.detector.model import DetectorUnavailable, YoloTracker
+        from detection.model import DetectorUnavailable, YoloTracker
         sys.modules["ultralytics"] = None
         with self.assertRaises(DetectorUnavailable) as c:
             YoloTracker({"model": "x"})

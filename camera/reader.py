@@ -150,10 +150,13 @@ class RtspReader:
 
                 if capture is None or not capture.isOpened():
                     self._release(capture)
+<<<<<<< HEAD
                     LOG.warning(  # URL sengaja tidak dicatat karena memuat kata sandi
                         "Kamera %s: stream tidak bisa dibuka (transport %s), coba lagi %.0f dtk",
                         self.code, cfg.transport, delay,
                     )
+=======
+>>>>>>> fc4503bdb38f90310525c4b4e6376e4b5ba8b00d
                     self._set_status(
                         state=ERROR,
                         message="Tidak dapat terhubung. Periksa URL, kredensial, dan jaringan.",
