@@ -83,9 +83,6 @@ data/                            # cameras.json: kamera yang ditambah lewat UI (
 tests/                           # tes pipeline deteksi dan streaming
 ```
 
-Arah dependensi: `dashboard` memakai `camera` dan `detection`; `detection` memakai `analytics`.
-`camera` dan `analytics` tidak bergantung pada paket lain di proyek ini.
-
 ## Video langsung & hasil deteksi
 
 Panel ini mendukung empat mode sumber video, diatur per kamera di `.env`. Semuanya bisa dicampur dalam satu dashboard lewat `PS_CAMERAS`; pemilih kamera muncul otomatis bila ada lebih dari satu.

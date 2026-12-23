@@ -10,8 +10,8 @@ import time
 
 from django.conf import settings
 
-from analytics.calibration import CalibrationStore
-from detection.manager import get_detection_manager
+from ..detector.calibration import CalibrationStore
+from ..detector.manager import get_detection_manager
 from . import live_sim
 
 NO_BACKEND_MESSAGE = ("Deteksi nonaktif untuk kamera ini. Set PS_DETECT=true di .env (hanya untuk mode rtsp) "

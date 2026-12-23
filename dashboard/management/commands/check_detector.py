@@ -3,16 +3,10 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-<<<<<<< HEAD
 from dashboard import cameras
 from dashboard.detector.model import DetectorUnavailable, YoloTracker
 from dashboard.streaming.capture import CaptureUnavailable, open_capture
 from dashboard.streaming.config import load_config
-=======
-from detection.model import DetectorUnavailable, YoloTracker
-from camera.capture import CaptureUnavailable, open_capture
-from camera.config import load_config
->>>>>>> fc4503bdb38f90310525c4b4e6376e4b5ba8b00d
 
 
 class Command(BaseCommand):

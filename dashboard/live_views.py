@@ -11,8 +11,8 @@ from django.views.static import serve
 from . import cameras, runtime
 from .detector import calibration
 from .services import detections
-from camera import get_manager
-from camera.mjpeg import CONTENT_TYPE, mjpeg_stream
+from .streaming import get_manager
+from .streaming.mjpeg import CONTENT_TYPE, mjpeg_stream
 
 
 def _public(cam):
