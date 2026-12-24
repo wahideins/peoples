@@ -8,6 +8,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from . import cameras, runtime
+from .detector import state as state_store
 from .detector.manager import get_detection_manager
 from .streaming import get_manager
 from .streaming.capture import CaptureUnavailable, open_capture
@@ -41,7 +42,7 @@ def _stop(camera_id):
 
 def _start_if_needed(cam):
     """Kamera berdeteksi dinyalakan segera agar penghitungan tidak menunggu ada penonton."""
-    if cam["mode"] == "rtsp" and cam.get("detect"):
+    if cam["mode"] in cameras.SERVER_MODES and cam.get("detect"):
         try:
             runtime.ensure_camera(cam)
         except Exception:  # noqa: BLE001
@@ -89,6 +90,7 @@ def api_camera_detail(request, code):
         except OSError:
             return _err("Gagal menulis berkas kamera.", 500)
         _stop(code)
+        state_store.delete(settings.DETECTOR["state_dir"], code)
         return JsonResponse({"ok": True, **_listing()})
     data, bad = _body(request)
     if bad:
@@ -107,8 +109,21 @@ def api_camera_detail(request, code):
 
 
 @require_http_methods(["POST"])
+def api_camera_reconnect(request, code):
+    """Sambungkan ulang pembaca stream (kamera .env maupun UI). Tidak mengubah konfigurasi."""
+    cam = cameras.get(code)
+    if cam is None or cam["mode"] not in cameras.SERVER_MODES:
+        return _err("Kamera tidak ditemukan.", 404)
+    if not settings.SETTINGS_EDITABLE:
+        return _err("Pengaturan dikunci (PS_SETTINGS_EDITABLE=false).", 403)
+    if not get_manager().reconnect(code):  # pembaca belum jalan: nyalakan (deteksi tidak direset)
+        runtime.ensure_camera(cam)
+    return JsonResponse({"ok": True})
+
+
+@require_http_methods(["POST"])
 def api_camera_test(request):
-    """Coba buka stream RTSP dan baca satu frame (maks. ~15 detik). Hanya RTSP; mode lain dibuka oleh browser."""
+    """Coba buka stream (RTSP atau m3u8) dan baca satu frame (maks. ~15 detik). Mode lain dibuka oleh browser."""
     data, bad = _body(request)
     if bad:
         return bad
@@ -122,21 +137,21 @@ def api_camera_test(request):
         cam = cameras.build(data, existing=existing)
     except cameras.CameraError as exc:
         return _err(str(exc))
-    if cam["mode"] != "rtsp":
+    if cam["mode"] not in cameras.SERVER_MODES:
         return JsonResponse({"ok": True, "tested": False, "message": "Mode ini dibuka langsung oleh browser; tidak diuji dari server."})
     if not _probe_lock.acquire(blocking=False):
         return _err("Ada uji koneksi lain yang sedang berjalan. Coba lagi sebentar.", 429)
     try:
         base = StreamConfig(transport=settings.STREAM["transport"], open_timeout_ms=7000, read_timeout_ms=7000)
         try:
-            cap = open_capture(cam["rtsp_url"], base)
+            cap = open_capture(cameras.source_url(cam), base)
         except CaptureUnavailable as exc:
             return _err(str(exc), 500)
         except Exception as exc:  # noqa: BLE001
             return JsonResponse({"ok": False, "message": cameras.scrub(f"Gagal membuka stream: {exc}", cam)})
         try:
             if not cap.isOpened():
-                return JsonResponse({"ok": False, "message": "Tidak bisa terhubung. Periksa IP/port, user, kata sandi, dan jalur stream (mis. Hikvision: /Streaming/Channels/101)."})
+                return JsonResponse({"ok": False, "message": "Tidak bisa terhubung. Periksa alamat, user/kata sandi, dan jalur stream (RTSP Hikvision: /Streaming/Channels/101; m3u8: pastikan playlist bisa dibuka)."})
             ok, frame = cap.read()
             if not ok or frame is None:
                 return JsonResponse({"ok": False, "message": "Terhubung, tetapi tidak ada gambar yang terbaca. Coba jalur stream lain atau sub-stream."})

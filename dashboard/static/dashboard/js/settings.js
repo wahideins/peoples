@@ -5,6 +5,8 @@
  */
 (function () {
   const root = document.getElementById('app');
+  const dialog = document.getElementById('zone-dialog');   // halaman Stream: editor hidup di dialog dan baru dimuat saat dibuka
+  const isOpen = () => !dialog || dialog.open;
   const $ = (id) => document.getElementById(id);
   const COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#14b8a6'];
   const HIT = 11;          // jari-jari tangkap titik, px
@@ -403,14 +405,16 @@
 
   $('st-save').addEventListener('click', save);
   $('st-revert').addEventListener('click', async () => { try { await loadCalibration(); setStatus('Perubahan dibatalkan.'); } catch (e) { setStatus('Gagal memuat: ' + e.message, 'err'); } });
-  window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  function beforeUnload(e) { if (dirty()) { e.preventDefault(); e.returnValue = ''; } }
+  window.addEventListener('beforeunload', beforeUnload);
 
   // ---------- dwell saat ini ----------
   const fmtSec = (s) => (s < 60 ? Math.round(s) + ' dtk' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'));
 
   async function pollDwell() {
-    if (!st.cam || document.hidden) return;
+    if (!st.cam || document.hidden || !isOpen()) return;
     const sec = $('st-live');
+    if (!sec) return;
     try {
       const res = await fetch(root.dataset.urlDwell + '?camera=' + encodeURIComponent(st.cam.id), { headers: { Accept: 'application/json' } });
       const d = await res.json();
@@ -448,7 +452,7 @@
     let cams = [];
     try {
       const res = await fetch(root.dataset.urlLiveConfig, { headers: { Accept: 'application/json' } });
-      cams = (await res.json()).cameras.filter((c) => c.mode === 'rtsp');
+      cams = (await res.json()).cameras.filter((c) => c.server);
     } catch (e) { /* ditangani di bawah */ }
     const empty = !cams.length;
     $('st-empty').hidden = !empty; $('st-body').hidden = empty; $('st-refresh').hidden = empty;
@@ -470,11 +474,25 @@
     });
     // Daftar kamera berubah (ditambah/diubah/dihapus di kartu "Kamera").
     document.addEventListener('ps:cameras-changed', (e) => {
+      if (!isOpen()) return;
       const gone = st.cam && e.detail && e.detail.removed === st.cam.id;
       if (!gone && dirty() && !window.confirm('Perubahan zona yang belum disimpan akan hilang. Lanjutkan?')) return;
       loadCameras(e.detail && e.detail.focus);
     });
-    await loadCameras(null);
+    if (dialog) {
+      document.addEventListener('ps:zone-editor-open', async (e) => {
+        if (!dialog.open) dialog.showModal();
+        await loadCameras(e.detail && e.detail.camera);
+        render();
+      });
+      const tryClose = () => !dirty() || window.confirm('Perubahan zona yang belum disimpan akan hilang. Tutup?');
+      dialog.addEventListener('cancel', (e) => { if (!tryClose()) e.preventDefault(); });          // tombol Esc
+      dialog.querySelector('[data-close-dialog]').addEventListener('click', () => { if (tryClose()) dialog.close(); });
+      dialog.addEventListener('close', () => { st.saved = snapshotOf(); st.drawing = null; });
+      window.removeEventListener('beforeunload', beforeUnload);
+    } else {
+      await loadCameras(null);
+    }
     if (!pollTimer) pollTimer = setInterval(pollDwell, 3000);
   }
 

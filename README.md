@@ -38,7 +38,7 @@ Semua pengaturan per-lingkungan di `config/settings.py` dibaca dari `.env` (cont
 | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | database | SQLite `db.sqlite3` |
 | `DJANGO_LANGUAGE_CODE`, `DJANGO_TIME_ZONE`, `DJANGO_USE_I18N`, `DJANGO_USE_TZ` | lokal | `id`, `Asia/Jakarta`, `true`, `true` |
 | `DJANGO_STATIC_URL` | URL file statis | `static/` |
-| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL`, `PS_RTSP_URL` | satu kamera; mode `demo`/`rtsp`/`hls`/`mjpeg` (`PS_RTSP_URL` untuk rtsp, `PS_STREAM_URL` untuk hls/mjpeg) | demo |
+| `PS_CAMERA_NAME`, `PS_STREAM_MODE`, `PS_STREAM_URL`, `PS_RTSP_URL` | satu kamera; mode `demo`/`rtsp`/`m3u8`/`hls`/`mjpeg` (`PS_RTSP_URL` untuk rtsp, `PS_STREAM_URL` untuk m3u8/hls/mjpeg) | demo |
 | `PS_CAMERAS` | banyak kamera (campur mode bebas), satu baris JSON; menggantikan empat variabel di atas | – |
 | `PS_RTSP_TRANSPORT` | `tcp` atau `udp` (mode rtsp) | `tcp` |
 | `PS_STREAM_MAX_WIDTH`, `PS_STREAM_JPEG_QUALITY`, `PS_STREAM_MAX_FPS` | ukuran/kualitas/laju MJPEG ke browser (mode rtsp) | `1280`, `80`, `15` |
@@ -209,14 +209,43 @@ dicatat saat orang keluar zona atau track hilang, dan hanya bila durasinya >= `m
 terlama, sedang di dalam, terlama saat ini. Zona yang tumpang tindih: zona pertama dalam daftar yang dipakai. Kejadian `zone_out`
 (dengan `dwell_s`) muncul di daftar kejadian. Kartu dwell di Analisis memakai data nyata bila kamera berdeteksi punya zona, selain itu data contoh.
 
-**Batasan.** Statistik dwell disimpan di memori: hilang saat server dihidupkan ulang. Bila pelacak berganti ID (orang tertutup), satu kunjungan
+**Batasan.** Statistik dwell tersimpan tiap 30 detik dan dipulihkan setelah restart pada hari yang sama (lihat "Data analitik tersimpan"); kunjungan yang sedang berlangsung saat restart tidak terhitung. Bila pelacak berganti ID (orang tertutup), satu kunjungan
 terpecah jadi dua. Endpoint tulis: `POST /api/calibration/<id>/` (JSON `{line, zones}`, dilindungi CSRF, maks. 64 KB, divalidasi, ditulis atomik).
 Nonaktifkan penyuntingan dengan `PS_SETTINGS_EDITABLE=false`. **Belum ada login**: `/pengaturan/`, `/api/calibration/`, `/api/live/` dan `/cameras/...`
 terbuka bagi siapa pun yang bisa menjangkau server. Jangan dibuka ke internet tanpa autentikasi (mis. di balik reverse proxy dengan login).
 
+### Mode `m3u8`: server mengambil playlist HLS
+
+Mode `hls` hanya memutar playlist di browser (tanpa deteksi). Mode **`m3u8`** membuat *server* yang membuka playlist `http(s)://…/index.m3u8` dengan OpenCV/FFmpeg,
+lalu memperlakukannya persis seperti kamera RTSP: disajikan ke browser sebagai MJPEG, bisa `detect`, zona, garis hitung, dan dwell time.
+
+```env
+PS_STREAM_MODE=m3u8
+PS_STREAM_URL=https://contoh.com/live/index.m3u8?token=RAHASIA
+PS_DETECT=true
+```
+
+Atau lewat kartu **Kamera** di Pengaturan (mode m3u8; login bisa diisi di kolom terpisah). URL, kata sandi, dan token di query hanya ada di server; daftar kamera
+untuk browser berisi alamat tanpa query. Catatan: playlist VOD (bukan live) berakhir lalu diputar ulang dari awal; latensi HLS lazimnya beberapa detik;
+`PS_RTSP_TRANSPORT` tidak berlaku. Seperti RTSP, server yang membuka alamat tersebut, jadi batasi siapa yang boleh memakai halaman Pengaturan.
+
+### Dialog di halaman Stream (gaya TrafficSense)
+
+Selain halaman Pengaturan, halaman **Stream** punya tombol langsung di atas video: **+ Tambah kamera** (dialog dengan uji koneksi), **Kalibrasi** (dialog editor zona & garis di atas
+gambar kamera yang sedang dipilih), **Sambung ulang** (membuka ulang stream tanpa mereset hitungan), dan **Hapus** (khusus kamera yang ditambah lewat UI). Dialog dan halaman
+Pengaturan memakai kode yang sama, jadi hasilnya identik. Setelah kamera ditambah, halaman dimuat ulang dengan kamera itu terpilih.
+
+**Alamat yang ditolak.** Untuk kamera rtsp/m3u8 server menolak host link-local (termasuk endpoint metadata cloud `169.254.169.254` dan bentuk IPv4 tak lazim seperti `2852039166`),
+multicast, `0.0.0.0`, alamat cadangan, dan `metadata.google.internal`. Alamat LAN (10.x, 192.168.x) dan `localhost` tetap boleh karena CCTV memang di sana.
+Ini hanya pengaman dasar, bukan pengganti autentikasi.
+
+**Data analitik tersimpan.** Hitungan masuk/keluar dan statistik dwell disimpan ke `data/analytics/<id-kamera>.json` tiap 30 detik (dan saat deteksi dihentikan), lalu dipulihkan saat server
+hidup ulang **untuk hari yang sama**. Pergantian hari mereset hitungan secara otomatis. Folder diatur lewat `PS_STATE_DIR`. Yang tidak disimpan: orang yang sedang berada di zona saat restart
+(kunjungannya tidak terhitung), daftar kejadian, dan jejak track. Menghapus kamera menghapus berkas datanya.
+
 ### Menambah kamera dari halaman Pengaturan
 
-Kartu **Kamera** di `/pengaturan/` menambah, mengubah, dan menghapus kamera tanpa menyunting `.env`: pilih mode (`rtsp`, `mjpeg`, `hls`, `demo`),
+Kartu **Kamera** di `/pengaturan/` menambah, mengubah, dan menghapus kamera tanpa menyunting `.env`: pilih mode (`rtsp`, `m3u8`, `mjpeg`, `hls`, `demo`),
 isi alamat, dan untuk RTSP isi username dan kata sandi di kolom terpisah (karakter seperti `@` otomatis di-encode). **Uji koneksi** membuka stream RTSP
 dari server dan membaca satu frame (maks. ~15 detik, satu uji pada satu waktu). Kamera RTSP dengan *Aktifkan deteksi* langsung dinyalakan; kamera baru
 langsung muncul di halaman Stream dan di editor zona.

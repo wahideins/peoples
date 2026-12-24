@@ -88,6 +88,31 @@ class Cameras(unittest.TestCase):
         self.assertNotIn("s@cret", cameras.scrub("auth s@cret salah", cam))
         self.assertEqual(cameras.mask_url("rtsp://u:p@h:554/x"), "rtsp://h:554/x")
 
+    def test_m3u8_dibaca_server_dan_token_tidak_bocor(self):
+        c = cameras.create({"name": "HLS Toko", "mode": "m3u8", "url": "https://cdn.contoh.com/live/index.m3u8?token=RAHASIA123",
+                            "username": "u", "password": "p@ss", "detect": True})
+        self.assertEqual((c["mode"], c["detect"]), ("m3u8", True))
+        self.assertEqual(cameras.source_url(c), "https://u:p%40ss@cdn.contoh.com/live/index.m3u8?token=RAHASIA123")
+        pub = cameras.summary(c)
+        self.assertEqual(pub["address"], "https://cdn.contoh.com/live/index.m3u8")
+        self.assertTrue(pub["server"] and pub["has_credentials"])
+        self.assertNotIn("RAHASIA", json.dumps(pub)); self.assertNotIn("p%40ss", json.dumps(pub))
+        msg = cameras.scrub("gagal https://u:p%40ss@cdn.contoh.com/live/index.m3u8?token=RAHASIA123 (token RAHASIA123)", c)
+        self.assertNotIn("RAHASIA", msg); self.assertNotIn("p%40ss", msg)
+        for bad in ({"url": "rtsp://h/x"}, {"url": "ftp://h/x"}, {"url": "http://"}):
+            with self.assertRaises(cameras.CameraError): cameras.build({"name": "a", "mode": "m3u8", **bad})
+        # hls (diputar browser) tetap menolak user:password tetapi tidak query
+        self.assertEqual(cameras.build({"name": "h", "mode": "hls", "url": "https://h/x.m3u8?t=1"})["url"], "https://h/x.m3u8?t=1")
+        with self.assertRaises(cameras.CameraError): cameras.build({"name": "h", "mode": "hls", "url": "https://u:p@h/x.m3u8"})
+
+    def test_alamat_berbahaya_ditolak_tetapi_lan_boleh(self):
+        for host in ("169.254.169.254", "169.254.43518", "2852039166", "0xA9FEA9FE", "224.0.0.1", "0.0.0.0", "metadata.google.internal", "[::ffff:169.254.169.254]"):
+            for mode, pre in (("rtsp", "rtsp://"), ("m3u8", "http://")):
+                with self.assertRaises(cameras.CameraError, msg=host + mode):
+                    cameras.build({"name": "a", "mode": mode, "url": f"{pre}{host}/x"})
+        for host in ("192.168.1.10", "10.0.0.5", "127.0.0.1", "cctv.lokal", "kamera.contoh.com"):
+            self.assertTrue(cameras.build({"name": "a", "mode": "rtsp", "url": f"rtsp://{host}/x"}))
+
 
 if __name__ == "__main__":
     unittest.main()

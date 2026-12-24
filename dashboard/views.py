@@ -28,9 +28,10 @@ def index(request):
 
 
 @require_GET
+@ensure_csrf_cookie  # dialog Tambah kamera / Kalibrasi menyimpan lewat POST
 def stream_page(request):
-    """Halaman Stream: video langsung + hasil deteksi."""
-    return render(request, "dashboard/stream.html", {"page": "stream"})
+    """Halaman Stream: video langsung + hasil deteksi, dengan dialog tambah kamera dan kalibrasi."""
+    return render(request, "dashboard/stream.html", {"page": "stream", "editable": settings.SETTINGS_EDITABLE})
 
 
 @require_GET
@@ -43,7 +44,7 @@ def analysis_page(request):
 @ensure_csrf_cookie  # JS membaca cookie csrftoken untuk menyimpan zona
 def settings_page(request):
     """Halaman Pengaturan: editor zona dan garis hitung."""
-    cams = [c for c in cameras.all_cameras() if c["mode"] == "rtsp"]
+    cams = [c for c in cameras.all_cameras() if c["mode"] in cameras.SERVER_MODES]
     return render(request, "dashboard/settings.html", {
         "page": "settings", "editable": settings.SETTINGS_EDITABLE,
         "cameras": [{"id": c["id"], "name": c.get("name", c["id"]), "detect": c.get("detect", False)} for c in cams],

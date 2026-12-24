@@ -5,18 +5,51 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/css/settings.css' %}">
 {% endblock %}
 
 {% block body %}
 <div id="app"
      data-url-live="{% url 'dashboard:api_live' %}"
      data-url-live-config="{% url 'dashboard:api_live_config' %}"
-     data-url-settings="{% url 'dashboard:settings' %}">
+     data-url-settings="{% url 'dashboard:settings' %}"
+     data-editable="{{ editable|yesno:'true,false' }}"
+     data-url-calibration="{% url 'dashboard:api_calibration' code='__ID__' %}"
+     data-url-snapshot="{% url 'dashboard:camera_snapshot' code='__ID__' %}"
+     data-url-dwell="{% url 'dashboard:api_dwell' %}"
+     data-url-cameras="{% url 'dashboard:api_cameras' %}"
+     data-url-camera-test="{% url 'dashboard:api_camera_test' %}"
+     data-url-camera-detail="{% url 'dashboard:api_camera_detail' code='__ID__' %}"
+     data-url-camera-reconnect="{% url 'dashboard:api_camera_reconnect' code='__ID__' %}">
   <main class="page">
     <div class="grid">
       {% include "dashboard/partials/_live.html" %}
     </div>
   </main>
+
+  <dialog class="dialog dialog--wide" id="camera-dialog" aria-labelledby="camera-dialog-title">
+    <div class="dialog__form st">
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="camera-dialog-title">Kamera</h2>
+        <button type="button" class="dialog__close" data-close-dialog aria-label="Tutup">×</button>
+      </header>
+      <div class="dialog__body">
+        {% include "dashboard/partials/_camera_form.html" %}
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialog dialog--wide dialog--xl" id="zone-dialog" aria-labelledby="zone-dialog-title">
+    <div class="dialog__form">
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="zone-dialog-title">Kalibrasi: zona &amp; garis hitung</h2>
+        <button type="button" class="dialog__close" data-close-dialog aria-label="Tutup">×</button>
+      </header>
+      <div class="dialog__body">
+        {% include "dashboard/partials/_zone_editor.html" %}
+      </div>
+    </div>
+  </dialog>
 </div>
 {% endblock %}
 
@@ -28,4 +61,6 @@
   <script src="{% static 'dashboard/js/live/overlay.js' %}"></script>
   <script src="{% static 'dashboard/js/live/panel.js' %}"></script>
   <script src="{% static 'dashboard/js/live/controller.js' %}"></script>
+  <script src="{% static 'dashboard/js/cameras.js' %}"></script>
+  <script src="{% static 'dashboard/js/settings.js' %}"></script>
 {% endblock %}

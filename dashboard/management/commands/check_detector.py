@@ -33,7 +33,7 @@ class Command(BaseCommand):
                 raise CommandError(f"[{cam['id']}] model gagal dijalankan: {exc}")
             self.stdout.write(f"[{cam['id']}] membuka stream …")
             try:
-                cap = open_capture(cam["rtsp_url"], load_config())
+                cap = open_capture(cameras.source_url(cam), load_config())
             except CaptureUnavailable as exc:
                 raise CommandError(str(exc))
             if not cap.isOpened():

@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 
 from .analytics import CameraAnalytics
+from . import state as state_store
 from .calibration import CalibrationStore
 from .model import DetectorUnavailable
 
@@ -18,6 +19,7 @@ LOG = logging.getLogger(__name__)
 
 LOADING, RUNNING, UNAVAILABLE, ERROR, STOPPED = "loading", "running", "unavailable", "error", "stopped"
 MAX_CONSECUTIVE_ERRORS = 5
+SAVE_INTERVAL = 30.0  # detik antar penyimpanan data analitik
 RESET_GAP_S = 5.0   # jeda antar-frame sebesar ini dianggap stream tersambung ulang: lupakan pelacak
 
 # Warna (BGR) kotak per keadaan.
@@ -50,6 +52,27 @@ class DetectionPipeline:
         self._thread = None
         self._status = PipelineStatus(LOADING, "Memuat model deteksi…")
         self._times = []
+        self._state_dir = config.get("state_dir")
+        self._last_save = time.monotonic()
+        self._day = self._today()
+        self._loaded = False   # simpan hanya setelah data lama dipulihkan, agar tidak menimpa dengan data kosong
+
+    def _today(self):
+        return time.strftime("%Y-%m-%d", time.localtime(self._clock()))
+
+    def _save_state(self):
+        self._last_save = time.monotonic()
+        if not self._state_dir or not self._loaded:
+            return
+        try:
+            state_store.save(self._state_dir, self.code, {"day": self._day, **self.analytics.export_state()})
+        except Exception:  # noqa: BLE001  (gagal simpan tidak boleh menghentikan deteksi)
+            LOG.warning("Kamera %s: gagal menyimpan data analitik", self.code, exc_info=True)
+
+    def _load_state(self):
+        data = state_store.load(self._state_dir, self.code) if self._state_dir else None
+        if data and data.get("day") == self._day:   # hitungan hanya berlaku untuk hari yang sama
+            self.analytics.load_state(data)
 
     # --- siklus hidup ---------------------------------------------------------
     def start(self):
@@ -66,6 +89,7 @@ class DetectionPipeline:
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=5.0)
+        self._save_state()
         self._set(STOPPED, "Dihentikan.")
 
     def status(self):
@@ -169,6 +193,8 @@ class DetectionPipeline:
             LOG.exception("Kamera %s: gagal membuat detektor", self.code)
             self._set(UNAVAILABLE, "Detektor gagal dimuat. Lihat log server.")
             return
+        self._load_state()
+        self._loaded = True
         self._set(RUNNING)
 
         errors, last_t = 0, None
@@ -191,6 +217,13 @@ class DetectionPipeline:
                 calib = self.calib.get()
                 msg = f"Kalibrasi tidak valid ({self.calib.error}); memakai yang lama." if self.calib.error else None
                 self.analytics.update(t, people, calib, fps=fps, inference_ms=round(ms, 1), message=msg)
+                today = self._today()
+                if today != self._day:                      # pergantian hari: hitungan mulai dari nol
+                    self._day = today
+                    self.analytics.reset_counts()
+                    self._save_state()
+                elif time.monotonic() - self._last_save >= SAVE_INTERVAL:
+                    self._save_state()
                 errors = 0
             except Exception:  # noqa: BLE001
                 errors += 1

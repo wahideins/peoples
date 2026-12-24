@@ -7,12 +7,15 @@
   const detailUrl = (id) => root.dataset.urlCameraDetail.replace('__ID__', encodeURIComponent(id));
   const MODE_TEXT = {
     rtsp: { label: 'Alamat RTSP', ph: 'rtsp://192.168.1.10:554/Streaming/Channels/101', hint: 'Isi username dan kata sandi di kolom terpisah; karakter khusus seperti @ aman. Hikvision: /Streaming/Channels/101 (utama) atau /102 (sub-stream, lebih ringan).' },
+    m3u8: { label: 'Alamat m3u8 (playlist HLS)', ph: 'https://contoh.com/live/index.m3u8', hint: 'Server yang membuka playlist ini (bukan browser), jadi bisa dideteksi dan diberi zona seperti RTSP. Token di query (?token=…) aman: tidak dikirim ke browser. Login boleh diisi di kolom terpisah.' },
     mjpeg: { label: 'Alamat MJPEG', ph: 'http://192.168.1.50:8081/video', hint: 'Alamat dibuka langsung oleh browser, jadi jangan memuat kata sandi.' },
     hls: { label: 'Alamat HLS', ph: '/hls/cam2/index.m3u8', hint: 'Alamat http(s):// atau /hls/… (folder hls/ di server). Dibuka langsung oleh browser.' },
     demo: { label: '', ph: '', hint: 'Mode demo memutar simulasi tanpa kamera.' },
   };
 
   const st = { cameras: [], editable: true, editing: null, busy: false };
+  const dlg = $('camera-dialog');           // ada di halaman Stream; di Pengaturan formnya tampil di kartu
+  const hasTable = !!$('cam-table');
 
   function setStatus(text, kind) { const el = $('cam-status'); el.textContent = text || ''; el.className = 'st__status' + (kind ? ' st__status--' + kind : ''); }
 
@@ -30,12 +33,13 @@
   function td(text, cls) { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = text; return c; }
 
   function render() {
+    if (!hasTable) return;
     $('cam-locked').hidden = st.editable;
     $('cam-add').disabled = !st.editable;
     const rows = st.cameras.map((c) => {
       const tr = document.createElement('tr');
       const addr = c.mode === 'demo' ? '–' : (c.address || '–') + (c.has_credentials ? '  (dengan login)' : '');
-      tr.append(td(c.name), td(c.mode), td(addr, 'cam__addr'), td(c.mode === 'rtsp' ? (c.detect ? 'Aktif' : 'Mati') : '–'), td(c.source === 'env' ? 'dari .env' : 'Pengaturan'));
+      tr.append(td(c.name), td(c.mode), td(addr, 'cam__addr'), td(c.server ? (c.detect ? 'Aktif' : 'Mati') : '–'), td(c.source === 'env' ? 'dari .env' : 'Pengaturan'));
       const act = document.createElement('td'); const box = document.createElement('div'); box.className = 'cam__actions';
       if (c.source === 'ui') {
         const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'lv__btn lv__btn--sm'; edit.textContent = 'Ubah'; edit.disabled = !st.editable;
@@ -60,7 +64,7 @@
 
   function syncMode() {
     const mode = $('cam-mode').value, t = MODE_TEXT[mode];
-    const rtsp = mode === 'rtsp', demo = mode === 'demo';
+    const rtsp = mode === 'rtsp' || mode === 'm3u8', demo = mode === 'demo';
     $('cam-url-wrap').hidden = demo; $('cam-user-wrap').hidden = !rtsp; $('cam-pass-wrap').hidden = !rtsp; $('cam-detect-wrap').hidden = !rtsp;
     $('cam-url-label').textContent = t.label; $('cam-url').placeholder = t.ph; $('cam-hint').textContent = t.hint;
     $('cam-test').hidden = demo;
@@ -69,6 +73,8 @@
   function openForm(cam) {
     st.editing = cam || null;
     $('cam-form').hidden = false;
+    if (dlg && !dlg.open) dlg.showModal();
+    if (dlg) $('camera-dialog-title').textContent = cam ? 'Ubah kamera' : 'Tambah kamera';
     $('cam-form-title').textContent = cam ? 'Ubah kamera: ' + cam.name : 'Kamera baru';
     $('cam-name').value = cam ? cam.name : '';
     $('cam-mode').value = cam ? cam.mode : 'rtsp';
@@ -83,7 +89,7 @@
     $('cam-name').focus();
   }
 
-  function closeForm() { $('cam-form').hidden = true; st.editing = null; $('cam-pass').value = ''; setStatus(''); }
+  function closeForm() { if (dlg && dlg.open) dlg.close(); $('cam-form').hidden = true; st.editing = null; $('cam-pass').value = ''; setStatus(''); }
 
   function payload() {
     return {
@@ -103,7 +109,7 @@
       const data = st.editing ? await call('POST', detailUrl(st.editing.id), payload()) : await call('POST', root.dataset.urlCameras, payload());
       st.cameras = data.cameras; st.editable = !!data.editable;
       closeForm(); render();
-      document.dispatchEvent(new CustomEvent('ps:cameras-changed', { detail: { focus: data.camera && data.camera.mode === 'rtsp' ? data.camera.id : null } }));
+      document.dispatchEvent(new CustomEvent('ps:cameras-changed', { detail: { focus: data.camera && data.camera.server ? data.camera.id : null, camera: data.camera ? data.camera.id : null } }));
     } catch (err) { setStatus('Gagal: ' + err.message, 'err'); }
     finally { busy(false); }
   }
@@ -128,10 +134,15 @@
     } catch (err) { window.alert('Gagal menghapus: ' + err.message); }
   }
 
-  $('cam-add').addEventListener('click', () => openForm(null));
+  if ($('cam-add')) $('cam-add').addEventListener('click', () => openForm(null));
+  // Halaman Stream: tombol di toolbar membuka dialog (tambah / ubah kamera aktif).
+  document.addEventListener('ps:camera-form-open', (e) => openForm((e.detail && e.detail.camera) || null));
+  if (dlg) dlg.addEventListener('close', () => { $('cam-form').hidden = true; $('cam-pass').value = ''; });
   $('cam-cancel').addEventListener('click', closeForm);
   $('cam-mode').addEventListener('change', syncMode);
   $('cam-form').addEventListener('submit', save);
   $('cam-test').addEventListener('click', test);
   refresh();
+  window.PS = window.PS || {};
+  window.PS.camerasReady = true;
 })();

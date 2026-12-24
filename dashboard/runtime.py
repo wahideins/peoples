@@ -19,7 +19,7 @@ def ensure_camera(camera):
     keep_alive = pipeline is not None and pipeline.active
     return get_manager().ensure(
         camera["id"],
-        camera["rtsp_url"],
+        cameras.source_url(camera),
         on_frame=pipeline.submit if pipeline else None,
         annotate=pipeline.annotate if pipeline else None,
         keep_alive=keep_alive,
@@ -40,7 +40,7 @@ def start_all():
     """Nyalakan kamera RTSP ber-detect aktif sejak server hidup (agar penghitungan tak bergantung penonton)."""
     started = []
     for camera in cameras.all_cameras():
-        if camera["mode"] == "rtsp" and camera.get("detect"):
+        if camera["mode"] in cameras.SERVER_MODES and camera.get("detect"):
             try:
                 ensure_camera(camera)
                 started.append(camera["id"])

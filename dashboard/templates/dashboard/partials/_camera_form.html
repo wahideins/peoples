@@ -1,0 +1,28 @@
+{# Form tambah/ubah kamera: dipakai di halaman Pengaturan dan di dialog halaman Stream (dikendalikan cameras.js) #}
+<form class="cam__form" id="cam-form" hidden autocomplete="off" novalidate>
+          <h3 class="subhead" id="cam-form-title">Kamera baru</h3>
+          <div class="cam__grid">
+            <label class="st__field"><span>Nama</span><input type="text" id="cam-name" maxlength="60" placeholder="Mis. Pintu Utama" required></label>
+            <label class="st__field"><span>Mode</span>
+              <select id="cam-mode">
+                <option value="rtsp">rtsp: kamera CCTV (server membaca &amp; mendeteksi)</option>
+                <option value="m3u8">m3u8: playlist HLS dibaca server (bisa dideteksi)</option>
+                <option value="mjpeg">mjpeg: stream MJPEG</option>
+                <option value="hls">hls: diputar langsung oleh browser</option>
+                <option value="demo">demo: simulasi</option>
+              </select>
+            </label>
+            <label class="st__field cam__wide" id="cam-url-wrap"><span id="cam-url-label">Alamat RTSP</span>
+              <input type="text" id="cam-url" maxlength="1000" spellcheck="false" placeholder="rtsp://192.168.1.10:554/Streaming/Channels/101"></label>
+            <label class="st__field" id="cam-user-wrap"><span>Username (opsional)</span><input type="text" id="cam-user" maxlength="100" autocomplete="off"></label>
+            <label class="st__field" id="cam-pass-wrap"><span>Kata sandi</span><input type="password" id="cam-pass" maxlength="200" autocomplete="new-password"></label>
+            <label class="cam__check" id="cam-detect-wrap"><input type="checkbox" id="cam-detect"> Aktifkan deteksi orang (butuh <code>ultralytics</code>)</label>
+          </div>
+          <p class="hint" id="cam-hint">Isi username dan kata sandi di kolom terpisah; karakter khusus seperti <code>@</code> aman.</p>
+          <div class="st__save">
+            <button type="button" class="lv__btn" id="cam-test">Uji koneksi</button>
+            <button type="submit" class="lv__btn lv__btn--primary" id="cam-save">Simpan kamera</button>
+            <button type="button" class="lv__btn" id="cam-cancel">Batal</button>
+            <span class="st__status" id="cam-status" role="status"></span>
+          </div>
+        </form>

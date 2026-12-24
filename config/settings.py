@@ -91,7 +91,8 @@ USE_TZ = env_bool("DJANGO_USE_TZ", True)
 # server langsung di frame video.
 # Satu kamera: PS_CAMERA_NAME, PS_STREAM_MODE, PS_STREAM_URL (hls/mjpeg) atau PS_RTSP_URL (rtsp).
 # Banyak kamera: PS_CAMERAS berisi daftar JSON dan menggantikan variabel-variabel di atas.
-CAMERA_MODES = ("demo", "rtsp", "hls", "mjpeg")
+CAMERA_MODES = ("demo", "rtsp", "m3u8", "hls", "mjpeg")
+SERVER_MODES = ("rtsp", "m3u8")  # dibaca server (OpenCV), disajikan sebagai MJPEG, bisa dideteksi
 
 _cameras = env_json("PS_CAMERAS")
 if _cameras is None:
@@ -121,6 +122,8 @@ for _cam in _cameras:
         raise ImproperlyConfigured(f'Mode kamera {_cam["id"]!r} tidak dikenal: {_cam["mode"]!r} (pilih: {", ".join(CAMERA_MODES)}).')
     if _cam["mode"] == "rtsp" and not str(_cam.get("rtsp_url", "")).lower().startswith(("rtsp://", "rtsps://")):
         raise ImproperlyConfigured(f'Kamera {_cam["id"]!r} bermode rtsp: rtsp_url (PS_RTSP_URL) harus diawali rtsp:// atau rtsps://.')
+    if _cam["mode"] == "m3u8" and not str(_cam.get("url", "")).lower().startswith(("http://", "https://")):
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r} bermode m3u8: url (PS_STREAM_URL) harus diawali http:// atau https://.')
 CAMERAS = _cameras
 
 # Folder keluaran HLS (mis. dari MediaMTX/ffmpeg eksternal untuk mode "hls"), disajikan di /hls/.
@@ -155,15 +158,16 @@ DETECTOR = {
     "fps": env_float("PS_DETECTOR_FPS", 5.0),             # batas frame diproses per detik
     "tracker": env_str("PS_DETECTOR_TRACKER", "bytetrack.yaml"),
     "calibration_dir": _path(env_str("PS_CALIBRATION_DIR", "calibration")),
+    "state_dir": _path(env_str("PS_STATE_DIR", "data/analytics")),  # hitungan harian & dwell
 }
 if not 0 < DETECTOR["conf"] < 1:
     raise ImproperlyConfigured("PS_DETECTOR_CONF harus di antara 0 dan 1.")
 if DETECTOR["imgsz"] < 32 or DETECTOR["fps"] <= 0:
     raise ImproperlyConfigured("PS_DETECTOR_IMGSZ minimal 32 dan PS_DETECTOR_FPS harus > 0.")
 for _cam in CAMERAS:
-    if _cam.get("detect") and _cam["mode"] != "rtsp":
-        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "detect" hanya didukung untuk mode rtsp.')
-    _cam["detect"] = bool(_cam.get("detect", DETECT_DEFAULT)) and _cam["mode"] == "rtsp"
+    if _cam.get("detect") and _cam["mode"] not in SERVER_MODES:
+        raise ImproperlyConfigured(f'Kamera {_cam["id"]!r}: "detect" hanya didukung untuk mode rtsp atau m3u8.')
+    _cam["detect"] = bool(_cam.get("detect", DETECT_DEFAULT)) and _cam["mode"] in SERVER_MODES
 
 # Boleh mengubah zona/garis hitung dari halaman Pengaturan? Aplikasi ini belum punya login, jadi matikan
 # (false) bila dashboard bisa dijangkau pihak lain; berkas calibration/<id>.json tetap bisa disunting manual.

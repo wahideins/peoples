@@ -17,11 +17,11 @@ from .streaming.mjpeg import CONTENT_TYPE, mjpeg_stream
 
 def _public(cam):
     """Field kamera yang aman dikirim ke browser. URL RTSP/kredensial TIDAK pernah ikut."""
-    base = {"id": cam["id"], "name": cam.get("name", cam["id"]), "mode": cam["mode"]}
-    if cam["mode"] == "rtsp":
-        # Server membaca RTSP (OpenCV) dan menyajikannya sebagai MJPEG; kotak deteksi sudah tergambar di frame.
+    base = {"id": cam["id"], "name": cam.get("name", cam["id"]), "mode": cam["mode"], "source": cam.get("source", "env")}
+    if cam["mode"] in cameras.SERVER_MODES:
+        # Server membaca stream (RTSP/m3u8 via OpenCV) dan menyajikannya sebagai MJPEG; kotak deteksi sudah tergambar di frame.
         url = reverse("dashboard:camera_stream", kwargs={"code": cam["id"]})
-        return {**base, "playback": "mjpeg", "url": url, "annotated": bool(cam.get("detect"))}
+        return {**base, "server": True, "playback": "mjpeg", "url": url, "annotated": bool(cam.get("detect"))}
     return {**base, "playback": cam["mode"], "url": cam.get("url", "")}
 
 
@@ -40,7 +40,7 @@ def _pick(request):
 def live_config(request):
     cam, cams = _pick(request)
     return JsonResponse({
-        "cameras": [{"id": c["id"], "name": c.get("name", c["id"]), "mode": c["mode"]} for c in cams],
+        "cameras": [{"id": c["id"], "name": c.get("name", c["id"]), "mode": c["mode"], "server": c["mode"] in cameras.SERVER_MODES} for c in cams],
         "camera": _public(cam),
         **detections.get_config(cam),
     })
@@ -54,7 +54,7 @@ def live_frame(request):
     except ValueError:
         since = None
     data = detections.get_frame(cam, since=since)
-    if cam["mode"] == "rtsp":
+    if cam["mode"] in cameras.SERVER_MODES:
         reader = runtime.ensure_camera(cam)
         data["stream"] = runtime.stream_info(cam, reader)  # {"state": starting|running|error|stopped, "error": ...}
     response = JsonResponse(data)
@@ -77,9 +77,9 @@ def hls_file(request, path):
 
 def _rtsp_camera_or_404(code):
     for cam in cameras.all_cameras():
-        if cam["id"] == code and cam["mode"] == "rtsp":
+        if cam["id"] == code and cam["mode"] in cameras.SERVER_MODES:
             return cam
-    raise Http404("Kamera RTSP tidak ditemukan")
+    raise Http404("Kamera (rtsp/m3u8) tidak ditemukan")
 
 
 @require_GET

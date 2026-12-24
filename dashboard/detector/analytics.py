@@ -120,6 +120,37 @@ class CameraAnalytics:
                 self.inference_ms = inference_ms
             self.message = message
 
+    # --- simpan / pulihkan hitungan (track dan kejadian sengaja tidak disimpan) ----------------
+    def export_state(self):
+        with self._lock:
+            return {
+                "total_in": self.total_in, "total_out": self.total_out,
+                "zones": {zid: {"visits": g.visits, "total": g.total, "longest": g.longest,
+                                "durations": list(g.durations), "recent": list(g.recent)} for zid, g in self.agg.items()},
+            }
+
+    def load_state(self, data):
+        def num(v, default=0.0):
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else default
+
+        with self._lock:
+            self.total_in = int(num(data.get("total_in")))
+            self.total_out = int(num(data.get("total_out")))
+            self.agg = {}
+            for zid, z in (data.get("zones") or {}).items():
+                if not isinstance(z, dict):
+                    continue
+                g = self.agg[str(zid)] = _ZoneAgg()
+                g.visits, g.total, g.longest = int(num(z.get("visits"))), num(z.get("total")), num(z.get("longest"))
+                g.durations.extend(num(d) for d in (z.get("durations") or [])[-VISIT_KEEP:] if isinstance(d, (int, float)))
+                g.recent.extend(r for r in (z.get("recent") or [])[-RECENT_KEEP:] if isinstance(r, dict))
+
+    def reset_counts(self):
+        """Mulai hari baru: nolkan hitungan masuk/keluar dan statistik dwell (track yang sedang terlihat dibiarkan)."""
+        with self._lock:
+            self.total_in = self.total_out = 0
+            self.agg = {}
+
     def _close_visit(self, tr, end_t, zmap, emit):
         """Catat kunjungan zona yang baru selesai (bila cukup lama dan zonanya masih ada)."""
         zone = zmap.get(tr.zone) if tr.zone else None

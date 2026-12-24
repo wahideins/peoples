@@ -93,7 +93,7 @@
     if (playback === 'demo') return onStatus('live');
     if (!cam.url) return onStatus('error', 'URL stream belum diatur (PS_STREAM_URL di .env).');
 
-    onStatus('connecting', cam.mode === 'rtsp' ? 'Menghubungkan ke kamera RTSP…' : 'Menghubungkan ke stream…');
+    onStatus('connecting', cam.server ? 'Menghubungkan ke kamera…' : 'Menghubungkan ke stream…');
     if (playback === 'mjpeg') startMjpeg(cam, els, onStatus, my, 0);
     else startHls(cam, els, onStatus, my);
   }

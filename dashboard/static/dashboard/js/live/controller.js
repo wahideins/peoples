@@ -16,7 +16,7 @@
   const BASE_DEFAULT = 0.6; // detik: ruang untuk interpolasi antar polling (server bisa menaikkan: cfg.base_delay)
   const TRAIL_SPAN = 3;     // detik
   const UI_EVERY_MS = 500;
-  const MODE_LABEL = { demo: 'Video simulasi', rtsp: 'Kamera RTSP (via HLS)', hls: 'Stream HLS', mjpeg: 'Stream MJPEG' };
+  const MODE_LABEL = { demo: 'Video simulasi', rtsp: 'Kamera RTSP', m3u8: 'Stream m3u8 (dibaca server)', hls: 'Stream HLS', mjpeg: 'Stream MJPEG' };
 
   const store = {
     get(key, fallback) {
@@ -52,7 +52,7 @@
 
   // Kamera rtsp: status LIVE mengikuti pembaca RTSP di server (gambar "menghubungkan" juga tampil di <img>).
   function badgeForPlayer() {
-    if (cam && cam.mode === 'rtsp' && streamState) {
+    if (cam && cam.server && streamState) {
       if (streamState === 'running') setBadge('live', 'LIVE');
       else if (streamState === 'error' || streamState === 'stopped') setBadge('error', 'Offline');
       else setBadge('connecting', 'Menghubungkan');
@@ -228,9 +228,11 @@
     document.querySelector('.lv__bar').hidden = !!cam.annotated;
     $('lv-delay-auto').hidden = (cam.playback || cam.mode) !== 'hls';
 
-    const link = $('lv-settings-link');
-    link.hidden = !cfg.calibratable;
-    link.href = `${document.getElementById('app').dataset.urlSettings}?camera=${encodeURIComponent(cam.id)}`;
+    const editable = document.getElementById('app').dataset.editable === 'true';
+    $('lv-add-camera').disabled = !editable;
+    $('lv-calibrate').hidden = !cam.server;
+    $('lv-reconnect').hidden = !cam.server || !editable;
+    $('lv-delete-camera').hidden = cam.source !== 'ui' || !editable;
     L.panel.zones(null);
     L.player.start(cam, els, onPlayerStatus);
     poll(token);
@@ -274,6 +276,36 @@
   $('lv-camera').addEventListener('change', (e) => {
     store.set('ps.live.camera', e.target.value);
     loadCamera(e.target.value);
+  });
+
+  // ---------- kelola kamera (dialog) ----------
+  const appEl = document.getElementById('app');
+  const csrf = () => decodeURIComponent((document.cookie.split('; ').find((c) => c.startsWith('csrftoken=')) || '').split('=')[1] || '');
+  const camUrl = (key) => appEl.dataset[key].replace('__ID__', encodeURIComponent(cam.id));
+  async function post(method, url) {
+    const res = await fetch(url, { method, headers: { Accept: 'application/json', 'X-CSRFToken': csrf() } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+    return data;
+  }
+  $('lv-add-camera').addEventListener('click', () => document.dispatchEvent(new CustomEvent('ps:camera-form-open', { detail: {} })));
+  $('lv-calibrate').addEventListener('click', () => document.dispatchEvent(new CustomEvent('ps:zone-editor-open', { detail: { camera: cam.id } })));
+  $('lv-reconnect').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await post('POST', camUrl('urlCameraReconnect')); } catch (err) { window.alert('Gagal menyambung ulang: ' + err.message); }
+    setTimeout(() => { $('lv-reconnect').disabled = false; }, 2000);
+  });
+  $('lv-delete-camera').addEventListener('click', async () => {
+    if (!window.confirm(`Hapus kamera "${cam.name}"? Data hitungannya ikut dihapus; berkas zona tetap tersimpan.`)) return;
+    try { await post('DELETE', camUrl('urlCameraDetail')); } catch (err) { window.alert('Gagal menghapus: ' + err.message); return; }
+    store.set('ps.live.camera', null);
+    location.reload();
+  });
+  // Kamera ditambah/diubah lewat dialog: muat ulang halaman dengan kamera itu terpilih.
+  document.addEventListener('ps:cameras-changed', (e) => {
+    if (document.getElementById('zone-dialog').open) return;
+    if (e.detail && e.detail.camera) store.set('ps.live.camera', e.detail.camera);
+    location.reload();
   });
 
   $('lv-fullscreen').addEventListener('click', () => {

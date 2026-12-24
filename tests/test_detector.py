@@ -206,6 +206,69 @@ class Pipeline(unittest.TestCase):
         self.assertIn("tidak valid", p.frame()["message"] or ""); self.assertIsNotNone(p.frame()["calibration"]["line"]); p.stop()
 
 
+
+class Persist2(unittest.TestCase):
+    def make(self, state_dir, clock=None):
+        d = tempfile.mkdtemp(); (Path(d) / "cam1.json").write_text(json.dumps({**LINE, "zones": ZK["zones"]}))
+        kw = {"clock": clock} if clock else {}
+        return pl.DetectionPipeline("cam1", lambda cfg: FakeDetector(), {"fps": 100.0, "calibration_dir": d, "state_dir": state_dir}, **kw)
+
+    def feed(self, p, n):
+        import numpy as np
+        for _ in range(n): p.submit(np.zeros((9, 9, 3), np.uint8)); time.sleep(0.03)
+
+    def test_hitungan_dipulihkan_setelah_restart(self):
+        with tempfile.TemporaryDirectory() as sd:
+            p = self.make(sd); p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+            self.feed(p, 12); self.assertEqual(p.frame()["totals"]["in"], 1); p.stop()
+            self.assertTrue(os.path.exists(os.path.join(sd, "cam1.json")))
+            q = self.make(sd); q.start(); wait_for(lambda: q.status().state == pl.RUNNING); time.sleep(0.1)
+            self.assertEqual(q.frame()["totals"]["in"], 1); q.stop()
+
+    def test_hari_berbeda_tidak_dipulihkan_dan_pergantian_hari_mereset(self):
+        from dashboard.detector import state
+        with tempfile.TemporaryDirectory() as sd:
+            state.save(sd, "cam1", {"day": "2001-01-01", "total_in": 99, "total_out": 5, "zones": {}})
+            clock = [1_800_000_000.0]
+            p = self.make(sd, clock=lambda: clock[0]); p.start(); wait_for(lambda: p.status().state == pl.RUNNING)
+            self.assertEqual(p.frame()["totals"]["in"], 0)                     # data hari lain diabaikan
+            self.feed(p, 12); self.assertEqual(p.frame()["totals"]["in"], 1)
+            clock[0] += 86400 * 2; self.feed(p, 2)
+            self.assertEqual(p.frame()["totals"]["in"], 0); p.stop()           # ganti hari: mulai dari nol
+
+    def test_model_gagal_tidak_menimpa_data_lama(self):
+        from dashboard.detector import state
+        from dashboard.detector.model import DetectorUnavailable
+        with tempfile.TemporaryDirectory() as sd:
+            day = time.strftime("%Y-%m-%d")
+            state.save(sd, "cam1", {"day": day, "total_in": 7, "total_out": 0, "zones": {}})
+            def boom(cfg): raise DetectorUnavailable("x")
+            d = tempfile.mkdtemp()
+            p = pl.DetectionPipeline("cam1", boom, {"fps": 5.0, "calibration_dir": d, "state_dir": sd}); p.start()
+            wait_for(lambda: p.status().state == pl.UNAVAILABLE); p.stop()
+            self.assertEqual(state.load(sd, "cam1")["total_in"], 7)
+
+    def test_state_tahan_data_rusak(self):
+        from dashboard.detector import state
+        a = CameraAnalytics()
+        a.load_state({"total_in": "x", "total_out": -3, "zones": {"k": {"visits": "?", "durations": ["a", 4, None], "recent": [1, {"id": 2}]}, "z": 5}})
+        self.assertEqual((a.total_in, a.total_out), (0, 0)); self.assertEqual(list(a.agg["k"].durations), [4.0])
+        with tempfile.TemporaryDirectory() as sd:
+            Path(sd, "cam1.json").write_text("{rusak"); self.assertIsNone(state.load(sd, "cam1"))
+            self.assertIsNone(state.load(sd, "tidak-ada"))
+            with self.assertRaises(ValueError): state.save(sd, "../x", {})
+            state.delete(sd, "cam1"); self.assertFalse(Path(sd, "cam1.json").exists())
+
+    def test_dwell_ikut_dipulihkan(self):
+        a = CameraAnalytics(); cal = calibration.validate(ZK)
+        t = 0.0
+        for x in (0.2,) * 10 + (0.8,): a.update(t, [person(1, x, 0.4)], cal); t += 1.0
+        b = CameraAnalytics(); b.load_state(json.loads(json.dumps(a.export_state())))
+        sa, sb = a.zone_stats(cal["zones"])[0], b.zone_stats(cal["zones"])[0]
+        self.assertEqual((sb["visits"], sb["median_s"], sb["max_s"]), (sa["visits"], sa["median_s"], sa["max_s"]))
+        self.assertEqual(sb["visits"], 1)
+
+
 class Streaming(unittest.TestCase):
     def video(self, d, n=600):
         import cv2, numpy as np

@@ -24,6 +24,7 @@ urlpatterns = [
     path("api/calibration/<slug:code>/", live_views.api_calibration, name="api_calibration"),
     path("api/cameras/", camera_views.api_cameras, name="api_cameras"),
     path("api/cameras/test/", camera_views.api_camera_test, name="api_camera_test"),
+    path("api/cameras/<slug:code>/reconnect/", camera_views.api_camera_reconnect, name="api_camera_reconnect"),
     path("api/cameras/<slug:code>/", camera_views.api_camera_detail, name="api_camera_detail"),
     path("hls/<path:path>", live_views.hls_file, name="hls_file"),
 ]
