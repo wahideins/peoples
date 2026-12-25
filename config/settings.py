@@ -33,7 +33,7 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", [])
 
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
-    "dashboard",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [
@@ -48,7 +48,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -155,11 +155,14 @@ DETECTOR = {
     "device": env_str("PS_DETECTOR_DEVICE", ""),          # "" = otomatis, cpu, 0 (GPU NVIDIA; butuh PyTorch CUDA)
     "conf": env_float("PS_DETECTOR_CONF", 0.35),
     "imgsz": env_int("PS_DETECTOR_IMGSZ", 640),
+    "nms_iou": env_float("PS_DETECTOR_NMS_IOU", 0.5),       # khusus model .onnx (Ultralytics memakai NMS bawaan)
     "fps": env_float("PS_DETECTOR_FPS", 5.0),             # batas frame diproses per detik
     "tracker": env_str("PS_DETECTOR_TRACKER", "bytetrack.yaml"),
     "calibration_dir": _path(env_str("PS_CALIBRATION_DIR", "calibration")),
     "state_dir": _path(env_str("PS_STATE_DIR", "data/analytics")),  # hitungan harian & dwell
 }
+if not 0 < DETECTOR["nms_iou"] < 1:
+    raise ImproperlyConfigured("PS_DETECTOR_NMS_IOU harus di antara 0 dan 1.")
 if not 0 < DETECTOR["conf"] < 1:
     raise ImproperlyConfigured("PS_DETECTOR_CONF harus di antara 0 dan 1.")
 if DETECTOR["imgsz"] < 32 or DETECTOR["fps"] <= 0:
@@ -177,6 +180,12 @@ SETTINGS_EDITABLE = env_bool("PS_SETTINGS_EDITABLE", True)
 # jangan dibagikan/di-commit; folder data/ sudah ada di .gitignore). Kamera dari .env tetap berlaku dan tidak bisa dihapus dari UI.
 CAMERAS_FILE = _path(env_str("PS_CAMERAS_FILE", "data/cameras.json"))
 
+# Pengaturan model dari UI disimpan di MODEL_SETTINGS_FILE (menimpa nilai PS_DETECTOR_* di atas); pilihan model
+# diambil dari MODELS_DIR (berkas .onnx / .pt). Hapus MODEL_SETTINGS_FILE (atau tombol "Kembalikan bawaan") untuk memakai .env lagi.
+MODELS_DIR = _path(env_str("PS_MODELS_DIR", "models"))
+MODEL_SETTINGS_FILE = _path(env_str("PS_MODEL_SETTINGS_FILE", "data/model.json"))
+
 # --- File statis --------------------------------------------------------------
 STATIC_URL = env_str("DJANGO_STATIC_URL", "static/")
+STATICFILES_DIRS = [BASE_DIR / "static"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -1,1 +1,3 @@
-ultralytics>=8.3
+# Pilih salah satu backend (atau keduanya):
+ultralytics>=8.3        # model .pt (PyTorch): fleksibel, tracker ByteTrack bawaan, bisa GPU NVIDIA bila PyTorch CUDA
+# onnxruntime>=1.17     # model .onnx: ringan untuk CPU, tanpa PyTorch (hapus tanda # untuk memakai)

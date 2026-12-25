@@ -1,0 +1,107 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+
+{% block title %}PeopleSense · Pengaturan{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/css/settings.css' %}">
+{% endblock %}
+
+{% block body %}
+<div id="app"
+     data-editable="{{ editable|yesno:'true,false' }}"
+     data-url-live-config="{% url 'dashboard:api_live_config' %}"
+     data-url-calibration="{% url 'dashboard:api_calibration' code='__ID__' %}"
+     data-url-snapshot="{% url 'dashboard:camera_snapshot' code='__ID__' %}"
+     data-url-dwell="{% url 'dashboard:api_dwell' %}"
+     data-url-model="{% url 'dashboard:api_model' %}"
+     data-url-cameras="{% url 'dashboard:api_cameras' %}"
+     data-url-camera-test="{% url 'dashboard:api_camera_test' %}"
+     data-url-camera-detail="{% url 'dashboard:api_camera_detail' code='__ID__' %}">
+  <main class="page">
+    <div class="grid">
+      <section class="card card--span-12 st" id="mdl-card" aria-label="Model deteksi">
+        <header class="card__head">
+          <div>
+            <h2>Model deteksi</h2>
+            <p>Model YOLO untuk mengenali orang. <code>.onnx</code> memakai onnxruntime (ringan di CPU), <code>.pt</code> memakai Ultralytics. Perubahan berlaku setelah <strong>Terapkan</strong>.</p>
+          </div>
+          <span class="tag" id="mdl-tag" hidden></span>
+        </header>
+        <p class="banner" id="mdl-locked" hidden>Pengaturan dikunci (<code>PS_SETTINGS_EDITABLE=false</code>): model hanya bisa dilihat.</p>
+        <p class="banner" id="mdl-runtime" hidden></p>
+        <form class="mdl__form" id="mdl-form" autocomplete="off" novalidate>
+          <div class="cam__grid">
+            <label class="st__field cam__wide"><span>Model</span><select id="mdl-model"></select></label>
+            <label class="st__field"><span>Skor minimum (conf)</span><input type="number" id="mdl-conf" min="0.05" max="0.95" step="0.05"></label>
+            <label class="st__field"><span>NMS IoU (khusus .onnx)</span><input type="number" id="mdl-nms" min="0.1" max="0.9" step="0.05"></label>
+            <label class="st__field"><span>Ukuran masukan (imgsz)</span><input type="number" id="mdl-imgsz" min="32" max="1920" step="32"></label>
+            <label class="st__field"><span>Frame deteksi per detik</span><input type="number" id="mdl-fps" min="0.5" max="30" step="0.5"></label>
+            <label class="st__field cam__wide"><span>Device (khusus .pt; kosong = otomatis, <code>cpu</code>, atau <code>0</code> untuk GPU NVIDIA dengan PyTorch CUDA)</span><input type="text" id="mdl-device" maxlength="20"></label>
+          </div>
+          <p class="hint" id="mdl-hint">Taruh berkas <code>.onnx</code>/<code>.pt</code> di folder <code>models/</code> lalu muat ulang halaman ini. Menerapkan model menghentikan deteksi beberapa detik; hitungan hari ini tetap tersimpan.</p>
+          <div class="st__save">
+            <button type="submit" class="lv__btn lv__btn--primary" id="mdl-save">Terapkan</button>
+            <button type="button" class="lv__btn" id="mdl-reset">Kembalikan bawaan .env</button>
+            <span class="st__status" id="mdl-status" role="status"></span>
+          </div>
+        </form>
+        <h3 class="subhead">Status deteksi per kamera</h3>
+        <div class="table-wrap">
+          <table class="table" id="mdl-table">
+            <thead><tr><th>Kamera</th><th>Status</th><th class="num">ms/frame</th><th class="num">FPS</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint" id="mdl-empty" hidden>Belum ada kamera dengan deteksi aktif.</p>
+      </section>
+
+      <section class="card card--span-12 st" id="cam-card" aria-label="Kamera">
+        <header class="card__head">
+          <div>
+            <h2>Kamera</h2>
+            <p>Tambah kamera RTSP, m3u8 (HLS), atau MJPEG. Alamat RTSP/m3u8 dan kata sandi disimpan di server dan tidak dikirim ke browser.</p>
+          </div>
+          <button type="button" class="lv__btn lv__btn--primary" id="cam-add">+ Tambah kamera</button>
+        </header>
+        <p class="banner" id="cam-locked" hidden>Pengaturan dikunci (<code>PS_SETTINGS_EDITABLE=false</code>): daftar kamera hanya bisa dilihat.</p>
+        <div class="table-wrap">
+          <table class="table" id="cam-table">
+            <thead><tr><th>Nama</th><th>Mode</th><th>Alamat</th><th>Deteksi</th><th>Sumber</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        {% include "dashboard/partials/_camera_form.html" %}
+      </section>
+
+      {% include "dashboard/partials/_zone_editor.html" %}
+
+      <section class="card card--span-12" id="st-live" hidden>
+        <header class="card__head">
+          <div>
+            <h2>Dwell time saat ini</h2>
+            <p>Dihitung dari kunjungan yang tercatat sejak server hidup (diperbarui tiap 3 detik)</p>
+          </div>
+          <span class="tag" id="st-live-tag" hidden></span>
+        </header>
+        <div class="table-wrap">
+          <table class="table" id="st-live-table">
+            <thead>
+              <tr><th>Zona</th><th class="num">Di dalam</th><th class="num">Kunjungan</th><th class="num">Rata-rata</th><th class="num">Median</th><th class="num">P90</th><th class="num">Terlama</th><th class="num">Min. dihitung</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint" id="st-live-hint"></p>
+      </section>
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'dashboard/js/model.js' %}"></script>
+  <script src="{% static 'dashboard/js/cameras.js' %}"></script>
+  <script src="{% static 'dashboard/js/settings.js' %}"></script>
+{% endblock %}

@@ -7,3 +7,5 @@ hls/*
 !hls/.gitkeep
 data/
 calibration/*.json
+models/*
+!models/.gitkeep

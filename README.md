@@ -56,31 +56,27 @@ peoplesense/
 ├── manage.py
 ├── .env.example                 # salin menjadi .env (tidak di-commit)
 ├── config/                      # settings (dibaca dari .env), env.py (pemuat), urls, wsgi
-└── dashboard/
-    ├── urls.py  views.py        # halaman + endpoint JSON
-    ├── live_views.py            # konfigurasi kamera, deteksi live, video MJPEG, penyaji berkas HLS
+├── templates/dashboard/         # base.html, stream/analysis/settings.html, partials/
+├── static/dashboard/            # css/ (dashboard, live, settings), js/ (api, charts, heatmap, main, settings, cameras, model, live/)
+└── apps/dashboard/
+    ├── apps.py  runtime.py  urls.py   # runtime: menyambungkan stream + deteksi; autostart saat server hidup
+    ├── views/
+    │   ├── pages.py             # halaman Stream, Analisis, Pengaturan
+    │   ├── api.py               # endpoint JSON analitik (/api/*)
+    │   ├── live.py              # konfigurasi kamera, deteksi live, video MJPEG, penyaji berkas HLS, kalibrasi
+    │   ├── cameras.py           # API kamera (tambah, uji, ubah, hapus, sambung ulang)
+    │   └── model.py             # API pengaturan model
     ├── services/
-    │   ├── mock_data.py         # data simulasi dashboard (ganti dengan data nyata nanti)
-    │   ├── live_sim.py          # simulasi deteksi + tracking untuk mode demo
-    │   └── detections.py        # memilih sumber deteksi (demo / pipeline model)
-    ├── streaming/               # pembaca RTSP (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
-    ├── detector/                # pipeline.py (thread deteksi + gambar kotak), manager.py, model.py (YOLO), analytics.py, calibration.py
-    ├── cameras.py  camera_views.py  # daftar kamera (env + data/cameras.json) dan API-nya
-    ├── runtime.py               # menyambungkan stream + deteksi; autostart saat server hidup
+    │   ├── cameras.py           # daftar kamera (env + data/cameras.json), validasi, URL
+    │   ├── model_settings.py    # pengaturan model (.env + data/model.json)
+    │   ├── mock_data.py  live_sim.py  detections.py  dwell.py
+    ├── streaming/               # pembaca RTSP/m3u8 (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
+    ├── detection/               # pipeline, manager, model (YOLO), onnx_model, analytics, calibration, state
     ├── management/commands/check_detector.py
-    ├── templates/dashboard/
-    │   ├── base.html  stream.html  analysis.html  settings.html
-    │   └── partials/            # _live, _kpi, _traffic, _demographics, _queue, _dwell, _heatmap
-    └── static/dashboard/
-        ├── css/                 # dashboard.css, live.css, settings.css
-        └── js/
-            ├── api.js  charts.js  heatmap.js  main.js
-            └── live/            # buffer, player, scene, overlay, panel, controller
-            ├── settings.js  cameras.js   # editor zona & garis; kelola kamera (halaman Pengaturan)
+    └── tests/                   # python -m unittest discover -s apps/dashboard/tests -t .
 hls/                             # berkas HLS dari gateway eksternal, disajikan di /hls/
 calibration/                     # <id-kamera>.json: garis hitung & zona
 data/                            # cameras.json: kamera yang ditambah lewat UI (rahasia; tidak di-commit)
-tests/                           # tes pipeline deteksi dan streaming
 ```
 
 ## Video langsung & hasil deteksi
@@ -229,6 +225,20 @@ Atau lewat kartu **Kamera** di Pengaturan (mode m3u8; login bisa diisi di kolom 
 untuk browser berisi alamat tanpa query. Catatan: playlist VOD (bukan live) berakhir lalu diputar ulang dari awal; latensi HLS lazimnya beberapa detik;
 `PS_RTSP_TRANSPORT` tidak berlaku. Seperti RTSP, server yang membuka alamat tersebut, jadi batasi siapa yang boleh memakai halaman Pengaturan.
 
+### Pengaturan model deteksi (gaya TrafficSense)
+
+Kartu **Model deteksi** di Pengaturan mengubah model tanpa menyunting `.env`: pilih model, skor minimum (`conf`), NMS IoU, ukuran masukan (`imgsz`, kelipatan 32), frame deteksi per detik, dan
+device (untuk `.pt`). Tombol **Terapkan** menyimpan ke `data/model.json` dan memulai ulang deteksi dengan model baru; hitungan hari ini tidak hilang (disimpan dulu, dipulihkan setelahnya).
+**Kembalikan bawaan .env** menghapus penimpaan itu. Tabel di bawahnya menampilkan status tiap kamera (memuat / berjalan / model tidak tersedia + alasannya, ms/frame, FPS).
+
+- **Model `.onnx`** (seperti TrafficSense): dijalankan `onnxruntime` di CPU, tanpa PyTorch. Hanya kelas *person* yang dipakai, dilacak dengan pelacak IoU. Ekspor sekali di komputer berinternet:
+  `pip install ultralytics` lalu `yolo export model=yolo11n.pt format=onnx imgsz=640`, taruh hasilnya di `models/`, `pip install onnxruntime`, lalu pilih di UI. Cocok untuk i5 tanpa GPU.
+- **Model `.pt`**: Ultralytics + ByteTrack (butuh `pip install -r requirements-detector.txt`). Nama preset (`yolo11n.pt`, dll.) diunduh otomatis saat pertama dipakai.
+- Pilihan hanya dari folder `models/` (`PS_MODELS_DIR`), model bawaan `.env`, dan preset: browser tidak bisa menyuruh server memuat jalur sembarang.
+- Bila pustaka belum terpasang atau berkas rusak, kartu menampilkan pesannya; kamera tetap menayangkan video tanpa deteksi.
+- Variabel `.env`: `PS_DETECTOR_MODEL/CONF/IMGSZ/FPS/DEVICE/NMS_IOU` (bawaan), `PS_MODELS_DIR`, `PS_MODEL_SETTINGS_FILE`. Endpoint: `GET/POST/DELETE /api/model/` (CSRF, maks. 4 KB, dikunci `PS_SETTINGS_EDITABLE=false`).
+- Menerapkan model menghentikan deteksi beberapa detik (memuat model + sambung ulang stream). Seperti pengaturan lain, belum ada login.
+
 ### Dialog di halaman Stream (gaya TrafficSense)
 
 Selain halaman Pengaturan, halaman **Stream** punya tombol langsung di atas video: **+ Tambah kamera** (dialog dengan uji koneksi), **Kalibrasi** (dialog editor zona & garis di atas
@@ -309,11 +319,11 @@ ongkos pemasangannya; ekspor OpenVINO untuk CPU Intel sering lebih praktis.
 - Deteksi ikut menumpang proses web, jadi cocok untuk satu mesin/pengembangan. Di produksi dengan banyak worker, tiap worker memuat model dan membuka kamera sendiri; pisahkan ke layanan tersendiri bila itu masalah.
 - Belum diuji di sini dengan YOLO dan kamera sungguhan (hanya model/capture tiruan, berkas video, dan browser). Jalankan `check_detector` di mesin Anda.
 
-Tes: `python -m unittest tests.test_detector -v`.
+Tes: `python -m unittest discover -s apps/dashboard/tests -t . -v`.
 
 ## Menyambung ke backend nyata
 
-1. Ganti isi fungsi di `views.py` agar membaca database/hasil pipeline (YOLO + tracker) alih-alih `mock_data`.
+1. Ganti isi fungsi di `apps/dashboard/views/api.py` agar membaca database/hasil pipeline (YOLO + tracker) alih-alih `mock_data`.
 2. Pertahankan bentuk JSON yang sama (lihat `services/mock_data.py`), maka front-end tidak perlu diubah.
 3. Denah zona ada di `ZONES` (koordinat 0–1). Sesuaikan dengan layout lantai dan posisi kamera sebenarnya.
 4. Heatmap: kirim grid `rows × cols` (`values` 0–1, urut baris demi baris), umumnya dari akumulasi titik kaki orang yang dipetakan ke denah lewat homography.
