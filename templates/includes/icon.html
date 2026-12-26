@@ -1,0 +1,11 @@
+{# Ikon garis. Pemakaian: {% include "includes/icon.html" with name="users" size=24 %} #}
+<svg class="icon" width="{{ size|default:20 }}" height="{{ size|default:20 }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {% if name == "users" %}<circle cx="9" cy="7" r="3.2"/><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3A4.5 4.5 0 0 1 15 18.5V20"/><circle cx="17.5" cy="9" r="2.4"/><path d="M17 14.2c2.5.2 4 1.9 4 4.3V20"/>
+  {% elif name == "enter" %}<path d="M14 4h5v16h-5M3 12h11M10 8l4 4-4 4"/>
+  {% elif name == "exit" %}<path d="M10 4H5v16h5M10 12h11M17 8l4 4-4 4"/>
+  {% elif name == "inside" %}<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>
+  {% elif name == "queue" %}<circle cx="6" cy="8" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="8" r="2"/><path d="M3 18v-2a3 3 0 0 1 3-3M9 18v-2a3 3 0 0 1 3-3M15 18v-2a3 3 0 0 1 3-3"/>
+  {% elif name == "clock" %}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>
+  {% elif name == "plus" %}<path d="M12 5v14M5 12h14"/>
+  {% endif %}
+</svg>

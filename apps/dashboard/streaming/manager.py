@@ -1,6 +1,7 @@
 """Mengelola pembaca stream untuk banyak kamera."""
 import threading
 import time
+from dataclasses import replace
 
 from .config import StreamConfig, load_config
 from .reader import RtspReader
@@ -26,15 +27,17 @@ class StreamManager:
     def config(self) -> StreamConfig:
         return self._config
 
-    def ensure(self, code, url, *, on_frame=None, annotate=None, keep_alive=False):
+    def ensure(self, code, url, *, on_frame=None, annotate=None, keep_alive=False, options=None):
         """Kembalikan reader yang berjalan untuk kamera (mulai bila perlu).
 
         `keep_alive=True`: jangan dihentikan saat tak ada penonton (untuk kamera yang dianalisis terus-menerus).
         `on_frame`/`annotate` hanya dipakai saat reader baru dibuat.
+        `options`: penimpaan StreamConfig per kamera (dict); berubah = reader dimulai ulang.
         """
         with self._lock:
             reader = self._readers.get(code)
-            if reader is not None and (self._urls.get(code) != url or reader.stopped):
+            key = (url, tuple(sorted((options or {}).items())))
+            if reader is not None and (self._urls.get(code) != key or reader.stopped):
                 reader.stop()
                 reader = None
             if reader is None:
@@ -43,9 +46,10 @@ class StreamManager:
                     extra["on_frame"] = on_frame
                 if annotate is not None:
                     extra["annotate"] = annotate
-                reader = self._reader_factory(code, url, self._config, **extra)
+                config = replace(self._config, **options) if options else self._config
+                reader = self._reader_factory(code, url, config, **extra)
                 self._readers[code] = reader
-                self._urls[code] = url
+                self._urls[code] = key
                 reader.start()
             (self._keep.add if keep_alive else self._keep.discard)(code)
             self._ensure_reaper()

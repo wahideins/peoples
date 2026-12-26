@@ -1,0 +1,24 @@
+{# Panel: heatmap denah lantai. Butuh: heat #}
+<section class="card" data-panel="heatmap" data-refresh="live" data-depends="range" aria-labelledby="heat-title">
+  <div class="card__head card__head--center">
+    <div>
+      <h3 class="card__title" id="heat-title">Heatmap pergerakan lantai</h3>
+      <p class="card__subtitle">Kepadatan lintasan orang di denah</p>
+    </div>
+    <div class="scale" aria-hidden="true"><span>Sepi</span><span class="scale__bar"></span><span>Padat</span></div>
+  </div>
+  <div class="heat">
+    <svg class="heat__map" viewBox="0 0 {{ heat.cols }} {{ heat.rows }}" preserveAspectRatio="none" style="aspect-ratio: {{ heat.aspect }}" role="img" aria-label="Heatmap pergerakan di denah lantai">
+      {% for c in heat.cells %}<rect x="{{ c.x }}" y="{{ c.y }}" width="1.02" height="1.02" fill="{{ c.fill }}"/>{% endfor %}
+      {% for z in heat.zones %}<rect class="heat__zone" x="{{ z.x }}" y="{{ z.y }}" width="{{ z.w }}" height="{{ z.h }}"><title>{{ z.name }}: kepadatan {{ z.pct }}%</title></rect>{% endfor %}
+    </svg>
+    <div class="heat__side">
+      <h4 class="subhead">Kepadatan zona</h4>
+      <ol class="rank">
+        {% for z in heat.ranking %}
+        <li><div class="rank__row"><span>{{ z.name }}</span><strong>{{ z.pct }}%</strong></div><div class="meter"><span style="width:{{ z.pct }}%"></span></div></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+</section>

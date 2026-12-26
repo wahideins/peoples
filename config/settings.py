@@ -176,6 +176,9 @@ for _cam in CAMERAS:
 # (false) bila dashboard bisa dijangkau pihak lain; berkas calibration/<id>.json tetap bisa disunting manual.
 SETTINGS_EDITABLE = env_bool("PS_SETTINGS_EDITABLE", True)
 
+# Selang pembaruan panel di halaman (milidetik); dibatasi 1000-60000.
+PANEL_REFRESH_MS = max(1000, min(60000, env_int("PS_PANEL_REFRESH_MS", 5000)))
+
 # Kamera yang ditambah lewat halaman Pengaturan disimpan di sini (berisi URL RTSP beserta kata sandinya, jadi
 # jangan dibagikan/di-commit; folder data/ sudah ada di .gitignore). Kamera dari .env tetap berlaku dan tidak bisa dihapus dari UI.
 CAMERAS_FILE = _path(env_str("PS_CAMERAS_FILE", "data/cameras.json"))

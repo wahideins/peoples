@@ -6,7 +6,7 @@ import logging
 
 from django.conf import settings
 
-from .services import cameras
+from .services import cameras, stream_options
 from .detection.manager import get_detection_manager
 from .streaming import get_manager
 
@@ -23,6 +23,7 @@ def ensure_camera(camera):
         on_frame=pipeline.submit if pipeline else None,
         annotate=pipeline.annotate if pipeline else None,
         keep_alive=keep_alive,
+        options=stream_options.overrides(camera) or None,
     )
 
 
@@ -31,6 +32,8 @@ def stream_info(camera, reader):
     st = reader.status()
     state = {"live": "running", "connecting": "starting", "idle": "starting", "stopped": "stopped"}.get(st.state, "error")
     info = {"state": state, "error": st.message if state == "error" else None}
+    if st.warning and state == "running":
+        info["warning"] = st.warning
     if st.width:
         info.update(width=st.width, height=st.height, fps=st.fps)
     return info

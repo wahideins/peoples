@@ -6,6 +6,8 @@
 }
 "inside" = satu titik di sisi DALAM toko; melintas garis ke arah sana dihitung "in".
 Koordinat 0-1 relatif ke frame (kiri-atas = 0,0). Keduanya opsional.
+"staff": true (opsional) = zona khusus staf: orang yang masuk zona ini otomatis dianggap Staff selama masih terlacak,
+tidak dihitung sebagai pengunjung (masuk/keluar, dwell).
 "min_dwell_s" (opsional, default 3): orang yang berada di zona kurang dari ini tidak dihitung sebagai kunjungan
 (menyaring orang yang hanya lewat). Bila zona saling tumpang tindih, zona yang lebih dulu di daftar yang dipakai.
 """
@@ -79,7 +81,10 @@ def validate(data):
             raise CalibrationError(f"zones[{i}]: min_dwell_s harus angka") from None
         if not 0 <= md <= MAX_MIN_DWELL:
             raise CalibrationError(f"zones[{i}]: min_dwell_s harus 0-{int(MAX_MIN_DWELL)} detik")
-        out["zones"].append({"id": zid, "name": name, "min_dwell_s": round(md, 1), "polygon": poly})
+        zone = {"id": zid, "name": name, "min_dwell_s": round(md, 1), "polygon": poly}
+        if z.get("staff") is True:
+            zone["staff"] = True
+        out["zones"].append(zone)
     if out["line"]:
         out["line"]["label"] = out["line"]["label"].strip()[:60] or "Garis hitung"
     return out

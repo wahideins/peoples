@@ -1,19 +1,15 @@
-{% extends "dashboard/base.html" %}
+{% extends "base.html" %}
 {% load static %}
 
 {% block title %}PeopleSense · Stream{% endblock %}
 
-{% block head_extra %}
-<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
-<link rel="stylesheet" href="{% static 'dashboard/css/settings.css' %}">
-{% endblock %}
-
-{% block body %}
+{% block content %}
 <div id="app"
      data-url-live="{% url 'dashboard:api_live' %}"
      data-url-live-config="{% url 'dashboard:api_live_config' %}"
      data-url-settings="{% url 'dashboard:settings' %}"
      data-editable="{{ editable|yesno:'true,false' }}"
+     data-url-tag="{% url 'dashboard:api_tag' code='__ID__' %}"
      data-url-calibration="{% url 'dashboard:api_calibration' code='__ID__' %}"
      data-url-snapshot="{% url 'dashboard:camera_snapshot' code='__ID__' %}"
      data-url-dwell="{% url 'dashboard:api_dwell' %}"
@@ -21,11 +17,7 @@
      data-url-camera-test="{% url 'dashboard:api_camera_test' %}"
      data-url-camera-detail="{% url 'dashboard:api_camera_detail' code='__ID__' %}"
      data-url-camera-reconnect="{% url 'dashboard:api_camera_reconnect' code='__ID__' %}">
-  <main class="page">
-    <div class="grid">
-      {% include "dashboard/partials/_live.html" %}
-    </div>
-  </main>
+  {% include "dashboard/partials/_live.html" %}
 
   <dialog class="dialog dialog--wide" id="camera-dialog" aria-labelledby="camera-dialog-title">
     <div class="dialog__form st">
@@ -54,13 +46,13 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{% static 'dashboard/js/api.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/buffer.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/player.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/scene.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/overlay.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/panel.js' %}"></script>
-  <script src="{% static 'dashboard/js/live/controller.js' %}"></script>
-  <script src="{% static 'dashboard/js/cameras.js' %}"></script>
-  <script src="{% static 'dashboard/js/settings.js' %}"></script>
+  <script src="{% static 'js/pages/ps-api.js' %}"></script>
+  <script src="{% static 'js/live/buffer.js' %}"></script>
+  <script src="{% static 'js/live/player.js' %}"></script>
+  <script src="{% static 'js/live/scene.js' %}"></script>
+  <script src="{% static 'js/live/overlay.js' %}"></script>
+  <script src="{% static 'js/live/panel.js' %}"></script>
+  <script src="{% static 'js/live/controller.js' %}"></script>
+  <script src="{% static 'js/pages/cameras.js' %}"></script>
+  <script src="{% static 'js/pages/settings.js' %}"></script>
 {% endblock %}

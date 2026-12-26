@@ -1,7 +1,7 @@
-<section class="card card--span-12 lv" id="lv" aria-label="Video langsung dan hasil deteksi">
+<section class="card lv" id="lv" aria-label="Video langsung dan hasil deteksi">
   <header class="card__head">
     <div>
-      <h2>Video langsung &amp; hasil deteksi</h2>
+      <h3 class="card__title">Video langsung &amp; hasil deteksi</h3>
       <p id="lv-subtitle">Menghubungkan ke kamera…</p>
     </div>
     <div class="lv__head-actions">
@@ -9,7 +9,6 @@
         <span class="sr-only">Pilih kamera</span>
         <select id="lv-camera"></select>
       </label>
-      <button type="button" class="lv__btn" id="lv-add-camera">+ Tambah kamera</button>
       <button type="button" class="lv__btn" id="lv-calibrate" hidden>Kalibrasi</button>
       <button type="button" class="lv__btn" id="lv-reconnect" hidden>Sambung ulang</button>
       <button type="button" class="lv__btn" id="lv-delete-camera" hidden>Hapus</button>
@@ -62,17 +61,19 @@
         <div class="lv__tile"><span>Di frame</span><strong id="lv-n-now">0</strong></div>
         <div class="lv__tile"><span>Masuk (sesi)</span><strong id="lv-n-in">0</strong></div>
         <div class="lv__tile"><span>Keluar (sesi)</span><strong id="lv-n-out">0</strong></div>
+        <div class="lv__tile lv__tile--staff"><span>Staf/Owner</span><strong id="lv-n-staff">0</strong></div>
       </div>
 
       <h3 class="subhead">Terdeteksi sekarang</h3>
       <div class="table-wrap lv__scroll">
         <table class="table lv__table" id="lv-table">
           <thead>
-            <tr><th>ID</th><th>Gender · usia</th><th>Zona</th><th class="num">Dwell</th><th class="num">Conf</th></tr>
+            <tr><th>ID</th><th>Gender · usia</th><th>Zona</th><th class="num">Dwell</th><th class="num">Conf</th><th>Peran</th></tr>
           </thead>
           <tbody></tbody>
         </table>
         <p class="hint" id="lv-empty" hidden>Belum ada orang terdeteksi.</p>
+        <p class="hint" id="lv-tag-status" role="status"></p>
       </div>
 
       <div id="lv-zones-wrap" hidden>
@@ -83,12 +84,12 @@
             <tbody></tbody>
           </table>
         </div>
-        <p class="hint" id="lv-zones-empty" hidden>Belum ada zona. Tambahkan di halaman Pengaturan.</p>
+        <p class="hint" id="lv-zones-empty" hidden>Belum ada zona. Tambahkan lewat tombol Kalibrasi.</p>
       </div>
 
       <h3 class="subhead">Kejadian terbaru</h3>
       <ul class="lv__events" id="lv-events"></ul>
     </aside>
   </div>
-  <p class="hint">Klik baris pada tabel untuk menyorot orang di video. Hitungan "sesi" dihitung sejak halaman ini dibuka.</p>
+  <p class="hint">Klik baris pada tabel untuk menyorot orang di video. Kolom Peran menandai Owner/Staff (dikeluarkan dari hitungan pengunjung; berlaku selama orang itu masih terlacak). Zona khusus staf diatur di Kalibrasi. Hitungan "sesi" dihitung sejak halaman ini dibuka.</p>
 </section>

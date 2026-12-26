@@ -5,6 +5,12 @@ from .model import load_detector
 from .pipeline import DetectionPipeline
 
 
+def _detect_fps(camera):
+    from ..services import stream_options
+
+    return stream_options.overrides(camera).get("detect_fps")
+
+
 class DetectionManager:
     def __init__(self, config, *, detector_factory=load_detector, pipeline_factory=DetectionPipeline):
         self._config = config
@@ -20,7 +26,11 @@ class DetectionManager:
         with self._lock:
             pipeline = self._pipelines.get(camera["id"])
             if pipeline is None:
-                pipeline = self._pipeline_factory(camera["id"], self._detector_factory, self._config)
+                config = self._config
+                fps = _detect_fps(camera)
+                if fps:
+                    config = {**config, "fps": fps}   # fps analisis khusus kamera ini
+                pipeline = self._pipeline_factory(camera["id"], self._detector_factory, config)
                 self._pipelines[camera["id"]] = pipeline
                 pipeline.start()
             return pipeline

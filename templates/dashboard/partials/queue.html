@@ -1,0 +1,27 @@
+{# Panel: antrean dan waktu tunggu. Butuh: queue #}
+<section class="card" data-panel="queue" data-refresh="live" aria-labelledby="queue-title">
+  <div class="card__head">
+    <div>
+      <h3 class="card__title" id="queue-title">Antrean &amp; waktu tunggu</h3>
+      <p class="card__subtitle">Panjang antrean per lajur, real-time</p>
+    </div>
+  </div>
+  <div class="lanes">
+    {% for l in queue.lanes %}
+    <div class="lane">
+      <div class="lane__head"><span class="lane__name">{{ l.name }}</span><span class="badge badge--q-{{ l.status }}">{{ l.status_label }}</span></div>
+      <div class="meter"><span style="width:{{ l.pct }}%"></span></div>
+      <div class="lane__meta"><span><strong>{{ l.length }}</strong> orang</span><span><strong>{{ l.wait_text }}</strong> menit</span></div>
+    </div>
+    {% endfor %}
+  </div>
+  <h4 class="subhead">30 menit terakhir</h4>
+  <div class="chart chart--short" role="img" aria-label="Riwayat panjang antrean 30 menit terakhir, skala maksimum {{ queue.y_max }}">
+    <div class="chart__y"><span>{{ queue.y_max }}</span><span>{{ queue.y_mid }}</span><span>0</span></div>
+    <div class="chart__plot">
+      <div class="chart__grid chart__grid--top"></div><div class="chart__grid chart__grid--mid"></div><div class="chart__grid chart__grid--base"></div>
+      <div class="chart__bars chart__bars--tight">{% for b in queue.bars %}<div class="chart__bar chart__bar--in" style="height:{{ b.h }}%" title="{{ b.title }}"></div>{% endfor %}</div>
+    </div>
+  </div>
+  <ul class="axis-x" aria-hidden="true">{% for label in queue.x_labels %}<li>{{ label }}</li>{% endfor %}</ul>
+</section>

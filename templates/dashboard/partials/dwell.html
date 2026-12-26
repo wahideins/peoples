@@ -1,0 +1,24 @@
+{# Panel: dwell time per zona. Butuh: dwell (bergantung kamera) #}
+<section class="card" data-panel="dwell" data-refresh="live" data-depends="camera" aria-labelledby="dwell-title">
+  <div class="card__head">
+    <div>
+      <h3 class="card__title" id="dwell-title">Dwell time per zona</h3>
+      <p class="card__subtitle">{% if dwell.real %}Lama orang berada di tiap zona, dari kunjungan sejak server hidup{% else %}Lama orang berada di tiap zona (menit){% endif %}</p>
+    </div>
+    <span class="badge {% if dwell.real %}badge--lancar{% else %}badge--sev-low{% endif %}">{% if dwell.real %}Data nyata · {{ dwell.camera_name }}{% else %}Data contoh{% endif %}</span>
+  </div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">Zona</th><th scope="col" class="num">{% if dwell.real %}Kunjungan{% else %}Pengunjung{% endif %}</th><th scope="col" class="num">Rata-rata</th><th scope="col" class="num">Median</th><th scope="col" class="num">P90</th><th scope="col"><span class="visually-hidden">Grafik rata-rata</span></th></tr></thead>
+      <tbody>
+        {% for z in dwell.rows %}
+        <tr><td>{{ z.name }}</td><td class="num">{{ z.visitors }}</td><td class="num">{{ z.avg }}</td><td class="num">{{ z.median }}</td><td class="num">{{ z.p90 }}</td>
+          <td class="cell-bar"><div class="meter"><span style="width:{{ z.pct }}%"></span></div></td></tr>
+        {% empty %}
+        <tr><td colspan="6" class="events-empty">Belum ada kunjungan tercatat di zona.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="footnote">{% if dwell.real %}Kunjungan = satu orang berada terus-menerus di zona minimal waktu minimum zona. Data kembali ke nol saat hari berganti. {% else %}Data contoh. Tambahkan zona (Kalibrasi di halaman Stream) dan aktifkan deteksi untuk data nyata. {% endif %}P90: 90% kunjungan lebih singkat dari nilai ini.</p>
+</section>

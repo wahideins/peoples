@@ -25,7 +25,7 @@ MAX_ALONG = 0.15       # toleransi melewati ujung segmen garis
 
 
 class _Track:
-    __slots__ = ("id", "first", "last", "foot", "side", "speed", "zone", "zone_since", "trail")
+    __slots__ = ("id", "first", "last", "foot", "side", "speed", "zone", "zone_since", "trail", "auto_staff")
 
     def __init__(self, tid, t, foot):
         self.id, self.first, self.last, self.foot = tid, t, t, foot
@@ -33,6 +33,12 @@ class _Track:
         self.speed = 0.0
         self.zone = None
         self.zone_since = t
+        self.auto_staff = False  # pernah masuk zona khusus staf
+
+
+ROLES = ("visitor", "staff", "owner")   # peran manual; "visitor" = paksa pengunjung (menimpa zona staf)
+MAX_LABEL = 24
+MAX_TAGS = 200
 
 
 def _pct(sorted_vals, q):
@@ -69,6 +75,31 @@ class CameraAnalytics:
         self.fps = None
         self.inference_ms = None
         self.message = None
+        self.tags = {}         # id track -> {"role": ..., "label": ...}; hilang bersama track-nya
+
+    def set_tag(self, tid, role, label=""):
+        """Beri peran manual pada track yang sedang terlacak. role None/"auto" = hapus tanda (kembali otomatis).
+
+        Mengembalikan False bila track tidak dikenal (sudah hilang dari pandangan)."""
+        with self._lock:
+            if tid not in self.tracks:
+                return False
+            if role in (None, "auto"):
+                self.tags.pop(tid, None)
+                return True
+            if role not in ROLES:
+                raise ValueError("peran tidak dikenal")
+            if tid not in self.tags and len(self.tags) >= MAX_TAGS:
+                raise ValueError("terlalu banyak tanda aktif")
+            label = " ".join(str(label or "").split())[:MAX_LABEL]
+            self.tags[tid] = {"role": role, "label": label}
+            return True
+
+    def _role(self, tr):
+        tag = self.tags.get(tr.id)
+        if tag:
+            return None if tag["role"] == "visitor" else tag["role"]
+        return "staff" if tr.auto_staff else None
 
     def update(self, t, people, calibration, fps=None, inference_ms=None, message=None):
         """people: daftar dict {id, bbox:[x,y,w,h], conf} berkoordinat norm. t = waktu capture (epoch detik)."""
@@ -90,29 +121,40 @@ class CameraAnalytics:
                     tr.speed = 0.6 * tr.speed + 0.4 * inst
                 prev_foot = tr.foot
                 tr.foot, tr.last = foot, t
-                if line:
-                    self._line(tr, prev_foot, foot, line, t, new)
                 zone = None
                 for z in zones:
                     if in_polygon(foot, z["polygon"]):
                         zone = z
                         break
-                zid = zone["id"] if zone else None
-                if zid != tr.zone:
-                    self._close_visit(tr, t, zmap, emit=True)   # keluar dari zona sebelumnya
-                    if zone and not new:
-                        self._event("zone", tr, t, zone["name"])
-                    tr.zone, tr.zone_since = zid, t
+                if zone and zone.get("staff"):
+                    tr.auto_staff = True
+                role = self._role(tr)
+                if role:
+                    # Staff/Owner: tidak dihitung. Kunjungan zona yang sedang berjalan dibuang tanpa dicatat.
+                    tr.zone, tr.zone_since, tr.side = None, t, 0
+                    zid = zone["id"] if zone else None
+                else:
+                    if line:
+                        self._line(tr, prev_foot, foot, line, t, new)
+                    zid = zone["id"] if zone else None
+                    if zid != tr.zone:
+                        self._close_visit(tr, t, zmap, emit=True)   # keluar dari zona sebelumnya
+                        if zone and not new:
+                            self._event("zone", tr, t, zone["name"])
+                        tr.zone, tr.zone_since = zid, t
                 zname = zone["name"] if zone else None
+                tag = self.tags.get(tid)
                 dets.append({
                     "id": tid, "bbox": [round(v, 4) for v in p["bbox"]], "conf": round(float(p.get("conf", 0)), 2),
                     "gender": None, "age": None, "zone": zid, "zone_name": zname,
-                    "dwell_s": round(t - tr.zone_since, 1) if zid else 0.0,
+                    "dwell_s": round(t - tr.zone_since, 1) if zid and not role else 0.0,
+                    "role": role, "label": (tag or {}).get("label", ""),
                     "state": "moving" if tr.speed > MOVE_SPEED else "standing",
                 })
             for tid in [k for k, v in self.tracks.items() if t - v.last > TRACK_TTL]:
                 self._close_visit(self.tracks[tid], self.tracks[tid].last, zmap, emit=False)  # hilang dari pandangan
                 del self.tracks[tid]
+                self.tags.pop(tid, None)
             self.last = {"ts": t, "detections": dets}
             if fps is not None:
                 self.fps = fps
@@ -174,6 +216,8 @@ class CameraAnalytics:
             ref = self.last["ts"]
             out = []
             for z in zones:
+                if z.get("staff"):
+                    continue   # zona khusus staf tidak punya statistik pengunjung
                 g = self.agg.get(z["id"])
                 inside = [t for t in self.tracks.values()
                           if t.zone == z["id"] and ref is not None and ref - t.last <= PRESENT_WITHIN]
@@ -233,6 +277,7 @@ class CameraAnalytics:
                 "inference_ms": self.inference_ms,
                 "detections": [] if stale else list(self.last["detections"]),
                 "events": events,
-                "totals": {"in": self.total_in, "out": self.total_out},
+                "totals": {"in": self.total_in, "out": self.total_out,
+                           "staff": 0 if stale else sum(1 for d in self.last["detections"] if d.get("role"))},
                 "message": self.message or ("Menunggu frame dari kamera…" if self.last["ts"] is None else None),
             }

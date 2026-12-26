@@ -14,6 +14,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from django.conf import settings
 
+from . import stream_options
+
 MODES = ("demo", "rtsp", "m3u8", "hls", "mjpeg")
 SERVER_MODES = ("rtsp", "m3u8")  # server yang membuka stream (OpenCV) dan menyajikannya sebagai MJPEG; bisa dideteksi
 _SCHEMES = {"rtsp": ("rtsp://", "rtsps://"), "m3u8": ("http://", "https://")}
@@ -133,6 +135,7 @@ def summary(cam):
         "id": cam["id"], "name": cam.get("name", cam["id"]), "mode": cam["mode"], "source": cam.get("source", "env"),
         "detect": bool(cam.get("detect")), "address": mask_url(raw or ""), "has_credentials": has_credentials(raw or ""),
         "server": cam["mode"] in SERVER_MODES,
+        "stream": stream_options.overrides(cam) if cam["mode"] in SERVER_MODES else {},
     }
 
 
@@ -209,6 +212,14 @@ def build(data, existing=None):
         raise CameraError("Deteksi hanya tersedia untuk kamera bermode rtsp atau m3u8.")
     if mode in SERVER_MODES:
         cam["detect"] = bool(data.get("detect"))
+        try:
+            options = stream_options.validate(data.get("stream"))
+        except stream_options.OptionError as exc:
+            raise CameraError(str(exc)) from None
+        if mode != "rtsp":
+            options.pop("transport", None)   # transport hanya untuk RTSP
+        if options:
+            cam["stream"] = options
     return cam
 
 

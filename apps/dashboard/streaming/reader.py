@@ -22,6 +22,7 @@ class StreamStatus:
     fps: float = 0.0
     frames: int = 0
     retry_in: float = 0.0
+    warning: str = ""  # peringatan non-fatal (mis. resolusi sumber di bawah minimum)
     fatal: bool = False  # True: tidak akan dicoba ulang (mis. OpenCV tidak terpasang)
 
 
@@ -203,7 +204,10 @@ class RtspReader:
             if not got_frame:
                 got_frame = True
                 height, width = frame.shape[:2]
-                self._set_status(state=LIVE, message="", width=width, height=height)
+                warning = ""
+                if cfg.min_width and width < cfg.min_width:
+                    warning = f"Resolusi sumber {width}x{height} di bawah minimum {cfg.min_width} px; deteksi bisa kurang akurat."
+                self._set_status(state=LIVE, message="", width=width, height=height, warning=warning)
 
             if self._on_frame is not None:
                 try:

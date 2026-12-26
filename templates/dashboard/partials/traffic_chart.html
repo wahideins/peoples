@@ -1,0 +1,28 @@
+{# Panel: pengunjung masuk dan keluar. Butuh: traffic #}
+<section class="card" data-panel="traffic_chart" data-refresh="live" data-depends="range" aria-labelledby="traffic-title">
+  <div class="card__head">
+    <div>
+      <h3 class="card__title" id="traffic-title">Pengunjung masuk &amp; keluar</h3>
+      <p class="card__subtitle">{{ traffic.unit }} · garis hitung pintu</p>
+    </div>
+    <ul class="legend" aria-label="Legenda">
+      <li class="legend__item"><span class="swatch swatch--in"></span>Masuk ({{ traffic.total_in }})</li>
+      <li class="legend__item"><span class="swatch swatch--out"></span>Keluar ({{ traffic.total_out }})</li>
+    </ul>
+  </div>
+  <div class="chart chart--tall" role="img" aria-label="Grafik batang pengunjung masuk dan keluar, skala maksimum {{ traffic.y_max }}">
+    <div class="chart__y"><span>{{ traffic.y_max }}</span><span>{{ traffic.y_mid }}</span><span>0</span></div>
+    <div class="chart__plot">
+      <div class="chart__grid chart__grid--top"></div><div class="chart__grid chart__grid--mid"></div><div class="chart__grid chart__grid--base"></div>
+      <div class="chart__bars chart__bars--tight">
+        {% for bar in traffic.bars %}
+        <div class="chart__group" title="{{ bar.title }}">
+          <div class="chart__bar chart__bar--in" style="height:{{ bar.in_h }}%"></div>
+          <div class="chart__bar chart__bar--out" style="height:{{ bar.out_h }}%"></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <ul class="axis-x" aria-hidden="true">{% for label in traffic.x_labels %}<li>{{ label }}</li>{% endfor %}</ul>
+</section>

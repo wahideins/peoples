@@ -27,6 +27,9 @@ COLOR_MOVING = (94, 197, 34)     # hijau
 COLOR_STANDING = (246, 130, 59)  # biru
 LINE_COLOR = (248, 189, 56)
 ZONE_COLOR = (255, 255, 255)
+STAFF_ZONE_COLOR = (166, 184, 20)   # teal (BGR)
+ROLE_COLOR = {"staff": (166, 184, 20), "owner": (247, 85, 168)}   # BGR: teal, ungu
+ROLE_TEXT = {"staff": "Staff", "owner": "Owner"}
 
 
 @dataclass(frozen=True)
@@ -133,8 +136,10 @@ class DetectionPipeline:
         for z in calib.get("zones") or []:
             pts = [[int(x * w), int(y * h)] for x, y in z["polygon"]]
             import numpy as np
-            cv2.polylines(frame, [np.array(pts, np.int32)], True, ZONE_COLOR, 1, cv2.LINE_AA)
-            cv2.putText(frame, z["name"], (pts[0][0] + 4, pts[0][1] + 16), cv2.FONT_HERSHEY_SIMPLEX, font, ZONE_COLOR, 1, cv2.LINE_AA)
+            zc = STAFF_ZONE_COLOR if z.get("staff") else ZONE_COLOR
+            cv2.polylines(frame, [np.array(pts, np.int32)], True, zc, 1, cv2.LINE_AA)
+            cv2.putText(frame, z["name"] + (" (staf)" if z.get("staff") else ""), (pts[0][0] + 4, pts[0][1] + 16),
+                        cv2.FONT_HERSHEY_SIMPLEX, font, zc, 1, cv2.LINE_AA)
 
         line = calib.get("line")
         if line:
@@ -159,10 +164,15 @@ class DetectionPipeline:
         for d in dets:
             x, y, bw, bh = d["bbox"]
             x1, y1, x2, y2 = int(x * w), int(y * h), int((x + bw) * w), int((y + bh) * h)
-            color = COLOR_MOVING if d["state"] == "moving" else COLOR_STANDING
+            role = d.get("role")
+            color = ROLE_COLOR.get(role) or (COLOR_MOVING if d["state"] == "moving" else COLOR_STANDING)
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, thick + 1)
             label = f'#{d["id"]}'
-            if d.get("zone_name"):
+            if role:
+                label += f' {d.get("label") or ROLE_TEXT[role]}'
+                if d.get("label"):
+                    label += f' ({ROLE_TEXT[role]})'
+            elif d.get("zone_name"):
                 label += f' {d["zone_name"]} {int(d["dwell_s"])}s'
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font, 1)
             cv2.rectangle(frame, (x1, max(0, y1 - th - 6)), (x1 + tw + 6, y1), color, -1)

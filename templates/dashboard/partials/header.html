@@ -1,0 +1,26 @@
+{# Header: merek, navigasi halaman, tab kamera (Stream/Analisis), jam #}
+<header class="app-header">
+  <div class="brand">
+    <div class="brand__logo">{% include "includes/icon.html" with name="users" size=24 %}</div>
+    <div>
+      <h1 class="brand__name">PeopleSense</h1>
+      <p class="brand__tagline">Analitik pengunjung berbasis kamera</p>
+    </div>
+  </div>
+
+  <nav class="page-nav segmented" aria-label="Halaman">
+    <a class="segmented__item{% if page == 'stream' %} is-active{% endif %}" href="{% url 'dashboard:stream' %}">Stream</a>
+    <a class="segmented__item{% if page == 'analysis' %} is-active{% endif %}" href="{% url 'dashboard:analysis' %}">Analisis</a>
+    <a class="segmented__item{% if page == 'settings' %} is-active{% endif %}" href="{% url 'dashboard:settings' %}">Pengaturan</a>
+  </nav>
+
+  {% if page != "settings" %}{% include "dashboard/partials/camera_tabs.html" %}{% endif %}
+
+  <div class="app-header__side">
+    {% if page == "stream" %}<button type="button" class="btn btn--ghost btn--icon" id="lv-add-camera">{% include "includes/icon.html" with name="plus" size=18 %}Tambah kamera</button>{% endif %}
+    <div class="clock">
+      <div class="clock__time" data-clock>{% now "H:i:s" %}</div>
+      <div class="clock__date" data-date>{% now "l, j F Y" %}</div>
+    </div>
+  </div>
+</header>

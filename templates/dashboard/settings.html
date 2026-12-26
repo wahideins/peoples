@@ -1,14 +1,9 @@
-{% extends "dashboard/base.html" %}
+{% extends "base.html" %}
 {% load static %}
 
 {% block title %}PeopleSense · Pengaturan{% endblock %}
 
-{% block head_extra %}
-<link rel="stylesheet" href="{% static 'dashboard/css/live.css' %}">
-<link rel="stylesheet" href="{% static 'dashboard/css/settings.css' %}">
-{% endblock %}
-
-{% block body %}
+{% block content %}
 <div id="app"
      data-editable="{{ editable|yesno:'true,false' }}"
      data-url-live-config="{% url 'dashboard:api_live_config' %}"
@@ -19,12 +14,11 @@
      data-url-cameras="{% url 'dashboard:api_cameras' %}"
      data-url-camera-test="{% url 'dashboard:api_camera_test' %}"
      data-url-camera-detail="{% url 'dashboard:api_camera_detail' code='__ID__' %}">
-  <main class="page">
-    <div class="grid">
-      <section class="card card--span-12 st" id="mdl-card" aria-label="Model deteksi">
+  <div class="stack">
+      <section class="card st" id="mdl-card" aria-label="Model deteksi">
         <header class="card__head">
           <div>
-            <h2>Model deteksi</h2>
+            <h3 class="card__title">Model deteksi</h3>
             <p>Model YOLO untuk mengenali orang. <code>.onnx</code> memakai onnxruntime (ringan di CPU), <code>.pt</code> memakai Ultralytics. Perubahan berlaku setelah <strong>Terapkan</strong>.</p>
           </div>
           <span class="tag" id="mdl-tag" hidden></span>
@@ -57,10 +51,10 @@
         <p class="hint" id="mdl-empty" hidden>Belum ada kamera dengan deteksi aktif.</p>
       </section>
 
-      <section class="card card--span-12 st" id="cam-card" aria-label="Kamera">
+      <section class="card st" id="cam-card" aria-label="Kamera">
         <header class="card__head">
           <div>
-            <h2>Kamera</h2>
+            <h3 class="card__title">Kamera</h3>
             <p>Tambah kamera RTSP, m3u8 (HLS), atau MJPEG. Alamat RTSP/m3u8 dan kata sandi disimpan di server dan tidak dikirim ke browser.</p>
           </div>
           <button type="button" class="lv__btn lv__btn--primary" id="cam-add">+ Tambah kamera</button>
@@ -77,10 +71,10 @@
 
       {% include "dashboard/partials/_zone_editor.html" %}
 
-      <section class="card card--span-12" id="st-live" hidden>
+      <section class="card" id="st-live" hidden>
         <header class="card__head">
           <div>
-            <h2>Dwell time saat ini</h2>
+            <h3 class="card__title">Dwell time saat ini</h3>
             <p>Dihitung dari kunjungan yang tercatat sejak server hidup (diperbarui tiap 3 detik)</p>
           </div>
           <span class="tag" id="st-live-tag" hidden></span>
@@ -95,13 +89,12 @@
         </div>
         <p class="hint" id="st-live-hint"></p>
       </section>
-    </div>
-  </main>
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-  <script src="{% static 'dashboard/js/model.js' %}"></script>
-  <script src="{% static 'dashboard/js/cameras.js' %}"></script>
-  <script src="{% static 'dashboard/js/settings.js' %}"></script>
+  <script src="{% static 'js/pages/model.js' %}"></script>
+  <script src="{% static 'js/pages/cameras.js' %}"></script>
+  <script src="{% static 'js/pages/settings.js' %}"></script>
 {% endblock %}

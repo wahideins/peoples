@@ -1,0 +1,28 @@
+{# Panel: kartu ringkasan. Butuh: kpi #}
+<div class="kpi-grid" data-panel="kpi_cards" data-refresh="live" data-depends="range">
+  <article class="card kpi">
+    <div class="kpi__head"><span class="kpi__icon">{% include "includes/icon.html" with name="enter" size=20 %}</span>Pengunjung masuk</div>
+    <div class="kpi__value">{{ kpi.visitors_in }}</div>
+    <div class="kpi__note"><span class="delta delta--{% if kpi.in_delta.up %}up{% else %}down{% endif %}">{% if kpi.in_delta.up %}▲{% else %}▼{% endif %} {{ kpi.in_delta.pct }}%</span> {{ kpi.compare }}</div>
+  </article>
+  <article class="card kpi">
+    <div class="kpi__head"><span class="kpi__icon">{% include "includes/icon.html" with name="exit" size=20 %}</span>Pengunjung keluar</div>
+    <div class="kpi__value">{{ kpi.visitors_out }}</div>
+    <div class="kpi__note"><span class="delta delta--neutral">{% if kpi.out_delta.up %}▲{% else %}▼{% endif %} {{ kpi.out_delta.pct }}%</span> {{ kpi.compare }}</div>
+  </article>
+  <article class="card kpi kpi--accent">
+    <div class="kpi__head"><span class="kpi__icon">{% include "includes/icon.html" with name="inside" size=20 %}</span>Sedang di dalam</div>
+    <div class="kpi__value">{{ kpi.inside }}</div>
+    <div class="kpi__note">Masuk dikurangi keluar, saat ini</div>
+  </article>
+  <article class="card kpi kpi--warn">
+    <div class="kpi__head"><span class="kpi__icon">{% include "includes/icon.html" with name="queue" size=20 %}</span>Total antrean</div>
+    <div class="kpi__value">{{ kpi.queue }} <span class="kpi__unit">orang</span></div>
+    <div class="kpi__note">Rata-rata tunggu {{ kpi.avg_wait }} menit</div>
+  </article>
+  <article class="card kpi">
+    <div class="kpi__head"><span class="kpi__icon">{% include "includes/icon.html" with name="clock" size=20 %}</span>{{ kpi.peak_kind }}</div>
+    <div class="kpi__value">{{ kpi.peak }}</div>
+    <div class="kpi__note">{{ kpi.peak_value }} pengunjung masuk</div>
+  </article>
+</div>

@@ -47,7 +47,7 @@ Semua pengaturan per-lingkungan di `config/settings.py` dibaca dari `.env` (cont
 
 Variabel yang sudah diset di lingkungan proses (mis. `$env:DJANGO_DEBUG="false"`) menimpa isi `.env`. Nilai salah (boolean tidak valid, JSON rusak, `DJANGO_SECRET_KEY` kosong) langsung menghasilkan pesan galat yang jelas saat server dimulai. Struktur aplikasi (`INSTALLED_APPS`, `MIDDLEWARE`, `TEMPLATES`, dst.) tetap di kode. Di Windows, sunting `.env` dengan editor teks, jangan dengan `echo >` di PowerShell (menghasilkan UTF-16).
 
-Buka http://127.0.0.1:8000/. Grafik memakai Chart.js dari CDN, jadi perlu koneksi internet. Panel video langsung langsung berjalan dalam mode demo tanpa kamera.
+Buka http://127.0.0.1:8000/. Grafik digambar server (HTML/CSS/SVG), tanpa pustaka grafik. Font Inter dan Space Grotesk dimuat dari Google Fonts (tanpa internet dipakai font sistem); hls.js hanya dimuat dari CDN untuk kamera mode `hls`. Panel video langsung langsung berjalan dalam mode demo tanpa kamera.
 
 ## Struktur
 
@@ -56,12 +56,18 @@ peoplesense/
 ├── manage.py
 ├── .env.example                 # salin menjadi .env (tidak di-commit)
 ├── config/                      # settings (dibaca dari .env), env.py (pemuat), urls, wsgi
-├── templates/dashboard/         # base.html, stream/analysis/settings.html, partials/
-├── static/dashboard/            # css/ (dashboard, live, settings), js/ (api, charts, heatmap, main, settings, cameras, model, live/)
+├── templates/
+│   ├── base.html  includes/     # kerangka, daftar stylesheet, ikon
+│   └── dashboard/               # stream/analysis/settings.html, partials/ (header, camera_tabs, kpi_cards, panel analitik, dialog)
+├── static/
+│   ├── css/                     # tokens, base, layout, components/ (gaya sama dengan TrafficSense)
+│   └── js/                      # main, state, config, api (modul ES), modules/ (panels, controls, clock, stream-bridge),
+│                                #   live/ (pemutar video), pages/ (editor zona, kamera, model)
 └── apps/dashboard/
     ├── apps.py  runtime.py  urls.py   # runtime: menyambungkan stream + deteksi; autostart saat server hidup
     ├── views/
     │   ├── pages.py             # halaman Stream, Analisis, Pengaturan
+    │   ├── panels.py            # potongan HTML panel: /panels/<nama>/?camera=&range=
     │   ├── api.py               # endpoint JSON analitik (/api/*)
     │   ├── live.py              # konfigurasi kamera, deteksi live, video MJPEG, penyaji berkas HLS, kalibrasi
     │   ├── cameras.py           # API kamera (tambah, uji, ubah, hapus, sambung ulang)
@@ -69,6 +75,7 @@ peoplesense/
     ├── services/
     │   ├── cameras.py           # daftar kamera (env + data/cameras.json), validasi, URL
     │   ├── model_settings.py    # pengaturan model (.env + data/model.json)
+    │   ├── panels.py            # konteks panel Analisis (batang, heatmap, tabel) siap render
     │   ├── mock_data.py  live_sim.py  detections.py  dwell.py
     ├── streaming/               # pembaca RTSP/m3u8 (OpenCV) -> MJPEG: reader, manager, mjpeg, frames, capture
     ├── detection/               # pipeline, manager, model (YOLO), onnx_model, analytics, calibration, state
@@ -331,3 +338,45 @@ Tes: `python -m unittest discover -s apps/dashboard/tests -t . -v`.
 ## Catatan privasi
 
 Estimasi gender/usia bersifat perkiraan agregat dan bisa keliru. Simpan hanya angka agregat (bukan wajah atau identitas), beri pemberitahuan di lokasi, dan pastikan sesuai UU PDP serta kebijakan internal.
+
+
+## Tampilan dan panel
+
+Gaya (token warna, kartu, tombol, dialog, header) mengikuti TrafficSense. Halaman Stream dan Analisis memakai **panel yang dirender server**: tiap panel punya atribut `data-panel`, `data-depends` (state yang memicu muat ulang: `camera`, `range`) dan `data-refresh="live"` (ikut polling). `panels.js` mengambil potongan HTML dari `/panels/<nama>/` lalu menggantinya. Pilihan kamera dan periode tersimpan di URL (`?camera=&range=`). Selang polling diatur `PS_PANEL_REFRESH_MS` (default 5000).
+
+## Pengujian
+
+- Unit: `python -m unittest discover -s apps/dashboard/tests -t .` (60 tes: deteksi, dwell, persistensi, kamera, model, panel).
+- Yang sudah dicoba di browser (Chromium, server uji dengan RTSP palsu dan HLS ffmpeg): ketiga halaman, tab kamera dan periode, dialog tambah kamera, kalibrasi zona dan dwell, sambung ulang, hapus kamera, kartu model (terapkan, model rusak, validasi, reset), layar ponsel 390 px tanpa gulir horizontal.
+- Belum dicoba: kamera Hikvision asli, model YOLO/ONNX asli, dan menjalankan lewat Django asli (sandbox tidak punya Django). Jalankan `python manage.py runserver` dan periksa ketiga halaman sekali.
+
+## Owner / Staff
+
+Orang berperan Owner atau Staff **tidak dihitung sebagai pengunjung**: tidak masuk hitungan masuk/keluar, kunjungan zona, dan dwell. Mereka tetap tampil di video (kotak teal untuk Staff, ungu untuk Owner) dan di tile "Staf/Owner" pada halaman Stream. Dua cara menandai:
+
+1. **Zona khusus staf.** Di Kalibrasi, centang "Zona khusus staf" pada zona (mis. dapur, belakang kasir). Orang yang masuk zona itu otomatis Staff selama masih terlacak, juga setelah keluar dari zona.
+2. **Tanda manual.** Di tabel "Terdeteksi sekarang", pilih peran (Otomatis / Pengunjung / Staff / Owner) dan isi ID custom (maks. 24 karakter, mis. `S-01`). "Pengunjung" memaksa orang di zona staf tetap dihitung pengunjung; "Otomatis" menghapus tanda.
+
+**Batas penting:** tanda manual menempel pada nomor jejak (#id) dari tracker, bukan pada orangnya. Saat orang keluar frame lama atau tertutup, jejaknya putus, tandanya hilang, dan perlu ditandai lagi. Untuk pengenalan otomatis tanpa campur tangan lihat bagian pelatihan ulang di bawah. Endpoint: `POST /api/tags/<kamera>/` (CSRF, dikunci bila `PS_SETTINGS_EDITABLE=false`, belum ada login).
+
+### Pengenalan otomatis tanpa tanda manual (belum ada)
+
+Agar peran tidak hilang saat orang keluar frame, model harus mengenali *tampilan* orangnya, bukan nomor jejak. Dua jalur:
+
+- **Latih ulang detektor dengan kelas `staff`** (dan `person`) memakai foto dari kamera Anda (mis. lewat Roboflow). Cocok bila staf berseragam: peran dinilai per frame, jadi tetap benar setelah keluar-masuk frame. Tidak bisa membedakan individu (mis. Owner tertentu) dan perlu ratusan gambar berlabel dari sudut kamera yang sama.
+- **Model ReID** (embedding penampilan) dengan pendaftaran orang (enroll) dari beberapa foto. Bisa mengenali individu, tetapi lebih berat di CPU, kurang akurat saat pakaian berubah, dan memproses data pribadi: butuh persetujuan orang yang didaftarkan.
+
+## Pengaturan stream per kamera
+
+Di form kamera (Pengaturan, atau dialog Tambah/Ubah kamera di Stream) untuk mode rtsp/m3u8 ada bagian **Pengaturan stream (opsional)**. Kosong = pakai bawaan dari `.env`/pengaturan model.
+
+| Pengaturan | Isi | Fungsi |
+|---|---|---|
+| Lebar maksimal | 160-3840 px, 0 = asli | Gambar ke browser diperkecil bila lebih lebar. Deteksi tetap memakai frame penuh. |
+| Lebar minimal | 160-3840 px, 0 = mati | Bila sumber lebih sempit muncul peringatan di Stream. Gambar tidak dibesarkan. |
+| FPS maksimal | 1-60 | Batas kirim ke browser (membaca dan mendeteksi tetap semua frame). |
+| Kualitas JPEG | 30-95 | Ukuran/kualitas gambar ke browser. |
+| Transport RTSP | tcp / udp | Hanya RTSP. TCP lebih andal; UDP lebih hemat bila jaringan mendukung. |
+| FPS deteksi | 0,5-30 | Kecepatan analisis untuk kamera ini (bawaan: pengaturan model). |
+
+Menyimpan perubahan menyambung ulang stream kamera itu (hitungan deteksi tetap tersimpan). Resolusi sumber sendiri ditentukan kamera: untuk resolusi lebih rendah pakai sub-stream (Hikvision: `/Streaming/Channels/102`). Kamera dari `.env` bisa diberi `"stream": {"max_width": 960, "max_fps": 10}` di `PS_CAMERAS` (nilai tidak valid diabaikan). Bila `OPENCV_FFMPEG_CAPTURE_OPTIONS` diatur di lingkungan, nilainya menggantikan transport per kamera.

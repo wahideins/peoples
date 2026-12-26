@@ -1,0 +1,31 @@
+{# Panel: demografi perkiraan. Butuh: demo #}
+<section class="card" data-panel="demographics" data-refresh="live" data-depends="range" aria-labelledby="demo-title">
+  <div class="card__head">
+    <div>
+      <h3 class="card__title" id="demo-title">Demografi (perkiraan)</h3>
+      <p class="card__subtitle">{{ demo.total }} pengunjung terdeteksi</p>
+    </div>
+  </div>
+  <div class="split" role="img" aria-label="Proporsi gender">
+    {% for g in demo.gender %}<div class="split__seg split__seg--{{ g.key }}" style="flex-basis:{{ g.pct }}%" title="{{ g.label }}: {{ g.pct_text }}%"></div>{% endfor %}
+  </div>
+  <ul class="legend legend--rows">
+    {% for g in demo.gender %}<li class="legend__item"><span class="swatch swatch--{{ g.key }}"></span>{{ g.label }}<strong class="legend__value">{{ g.pct_text }}%</strong></li>{% endfor %}
+  </ul>
+  <h4 class="subhead">Kelompok usia</h4>
+  <div class="chart chart--short" role="img" aria-label="Distribusi usia menurut gender">
+    <div class="chart__plot">
+      <div class="chart__grid chart__grid--mid"></div><div class="chart__grid chart__grid--base"></div>
+      <div class="chart__bars">
+        {% for a in demo.age %}
+        <div class="chart__group" title="{{ a.label }}: pria {{ a.male }}, wanita {{ a.female }}">
+          <div class="chart__bar chart__bar--male" style="height:{{ a.male_h }}%"></div>
+          <div class="chart__bar chart__bar--female" style="height:{{ a.female_h }}%"></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <ul class="axis-x axis-x--flush" aria-hidden="true">{% for a in demo.age %}<li>{{ a.label }}</li>{% endfor %}</ul>
+  <p class="footnote">{{ demo.note }} Rata-rata keyakinan model {{ demo.confidence }}%.</p>
+</section>

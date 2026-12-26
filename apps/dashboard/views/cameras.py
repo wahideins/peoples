@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from .. import runtime
 from ..detection import state as state_store
 from ..detection.manager import get_detection_manager
-from ..services import cameras
+from ..services import cameras, stream_options
 from ..streaming import get_manager
 from ..streaming.capture import CaptureUnavailable, open_capture
 from ..streaming.config import StreamConfig
@@ -51,7 +51,8 @@ def _start_if_needed(cam):
 
 
 def _listing():
-    return {"editable": bool(settings.SETTINGS_EDITABLE), "cameras": [cameras.summary(c) for c in cameras.all_cameras()]}
+    return {"editable": bool(settings.SETTINGS_EDITABLE), "stream_defaults": stream_options.defaults(),
+            "cameras": [cameras.summary(c) for c in cameras.all_cameras()]}
 
 
 @require_http_methods(["GET", "POST"])
@@ -143,7 +144,7 @@ def api_camera_test(request):
     if not _probe_lock.acquire(blocking=False):
         return _err("Ada uji koneksi lain yang sedang berjalan. Coba lagi sebentar.", 429)
     try:
-        base = StreamConfig(transport=settings.STREAM["transport"], open_timeout_ms=7000, read_timeout_ms=7000)
+        base = StreamConfig(transport=cam.get("stream", {}).get("transport", settings.STREAM["transport"]), open_timeout_ms=7000, read_timeout_ms=7000)
         try:
             cap = open_capture(cameras.source_url(cam), base)
         except CaptureUnavailable as exc:

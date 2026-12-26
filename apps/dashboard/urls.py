@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import api, cameras, live, model, pages
+from .views import api, cameras, live, model, pages, panels, tags
 
 app_name = "dashboard"
 
@@ -10,6 +10,7 @@ urlpatterns = [
     path("analisis/", pages.analysis_page, name="analysis"),
     path("pengaturan/", pages.settings_page, name="settings"),
     # Endpoint JSON. Saat backend nyata siap, cukup ganti sumber data di views/api.py.
+    path("panels/<slug:name>/", panels.panel, name="panel"),
     path("api/summary/", api.api_summary, name="api_summary"),
     path("api/traffic/", api.api_traffic, name="api_traffic"),
     path("api/demographics/", api.api_demographics, name="api_demographics"),
@@ -22,6 +23,7 @@ urlpatterns = [
     path("cameras/<slug:code>/stream.mjpg", live.camera_stream, name="camera_stream"),
     path("cameras/<slug:code>/snapshot.jpg", live.camera_snapshot, name="camera_snapshot"),
     path("api/calibration/<slug:code>/", live.api_calibration, name="api_calibration"),
+    path("api/tags/<slug:code>/", tags.api_tag, name="api_tag"),
     path("api/model/", model.api_model, name="api_model"),
     path("api/cameras/", cameras.api_cameras, name="api_cameras"),
     path("api/cameras/test/", cameras.api_camera_test, name="api_camera_test"),

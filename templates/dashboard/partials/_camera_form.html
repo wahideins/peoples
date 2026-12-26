@@ -18,6 +18,20 @@
             <label class="st__field" id="cam-pass-wrap"><span>Kata sandi</span><input type="password" id="cam-pass" maxlength="200" autocomplete="new-password"></label>
             <label class="cam__check" id="cam-detect-wrap"><input type="checkbox" id="cam-detect"> Aktifkan deteksi orang (butuh <code>ultralytics</code>)</label>
           </div>
+          <details class="cam__stream" id="cam-stream-wrap">
+            <summary>Pengaturan stream (opsional)</summary>
+            <p class="hint">Kosong = pakai bawaan (angka abu-abu). Berlaku untuk kamera rtsp/m3u8 dan diterapkan saat disimpan (stream disambung ulang).</p>
+            <div class="cam__grid">
+              <label class="st__field"><span>Lebar maksimal (px, 0 = asli)</span><input type="number" id="cam-s-max-width" min="0" max="3840" step="10" inputmode="numeric"></label>
+              <label class="st__field"><span>Lebar minimal (px, 0 = tanpa peringatan)</span><input type="number" id="cam-s-min-width" min="0" max="3840" step="10" inputmode="numeric"></label>
+              <label class="st__field"><span>FPS maksimal ke browser</span><input type="number" id="cam-s-max-fps" min="1" max="60" step="1" inputmode="decimal"></label>
+              <label class="st__field"><span>Kualitas JPEG (30-95)</span><input type="number" id="cam-s-quality" min="30" max="95" step="1" inputmode="numeric"></label>
+              <label class="st__field" id="cam-s-transport-wrap"><span>Transport RTSP</span>
+                <select id="cam-s-transport"><option value="">Bawaan</option><option value="tcp">TCP (andal)</option><option value="udp">UDP (hemat)</option></select></label>
+              <label class="st__field" id="cam-s-detect-fps-wrap"><span>FPS deteksi</span><input type="number" id="cam-s-detect-fps" min="0.5" max="30" step="0.5" inputmode="decimal"></label>
+            </div>
+            <p class="hint">Lebar maksimal hanya memperkecil gambar ke browser; deteksi tetap memakai frame penuh. Lebar minimal tidak membesarkan gambar, hanya memberi peringatan bila sumber lebih kecil. Untuk resolusi sumber yang lebih rendah, pakai sub-stream kamera (Hikvision: <code>/Streaming/Channels/102</code>).</p>
+          </details>
           <p class="hint" id="cam-hint">Isi username dan kata sandi di kolom terpisah; karakter khusus seperti <code>@</code> aman.</p>
           <div class="st__save">
             <button type="button" class="lv__btn" id="cam-test">Uji koneksi</button>
